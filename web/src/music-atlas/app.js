@@ -27,7 +27,7 @@ const sub = (t) => { if (org) { const a = org.path(t)[0]; return [a[0], a[1], a[
 const tintCache = new Map();
 const tinted = (gid, tint) => { const k = gid + "|" + tint; let c = tintCache.get(k); if (!c) { const base = grp(gid)?.night ?? "#8f8a80"; tintCache.set(k, (c = tint ? shade(base, tint) : base)); } return c; };
 const tone = (t) => (lensFn && lensFn(t)) || tinted(grpOf(t), sub(t)[2]);
-const buzz = (ms = 6) => haptic(ms >= 8 ? "select" : ms <= 4 ? "detent" : "tick");
+const buzz = () => haptic("touch"); // every tap-sized acknowledgement is one touch
 const wide = () => geo.W >= 900;
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -41,6 +41,7 @@ const state = { view: "library", queue: "library", lens: "feel", q: "", feels: n
 // Radio and playlists are queues too: state.radio = "ear" | "crowd" (endless), state.plist = a community playlist.
 const playedIds = new Set();
 let org = null, lensFn = null, atlasIds = "", sim = [], simSeed = null;
+let bestIds = new Set(); // the rows renderBody's "Best matches" already shows; the feel groups below skip them
 let all = [], byId = new Map(), why = new Map(), nbrs = [], result = { hits: [], ranked: false }, qv = null, like = null, share = null, webBusy = false;
 
 // --- elements ---------------------------------------------------------------------------------
@@ -53,7 +54,9 @@ const sh = { y: innerHeight, v: 0, target: "peek", raf: 0, drag: null };
 // recalc + layout every frame (it was ~15% of each playback frame).
 const geo = { H: innerHeight, W: innerWidth, top: 40, sat: 0, sab: 0, dock: 250, views: 210, rail: 0 };
 // The sort + filter rail rides the sheet's top edge, over the canvas: one transform for both.
-const setSheetY = (y) => { sheet.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0)`; rail.style.transform = wide() ? "" : `translate3d(0, ${(y - geo.rail).toFixed(2)}px, 0)`; };
+let vid = null, vidSong = null; // score to picture (M8), below
+let kickMap = () => {}; // the atlas, once it exists: the map follows the sheet frame by frame
+const setSheetY = (y) => { kickMap(); sheet.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0)`; rail.style.transform = wide() ? "" : `translate3d(0, ${(y - geo.rail).toFixed(2)}px, 0)`; };
 const inset = Object.assign(document.createElement("div"), { style: "position:fixed;visibility:hidden;pointer-events:none;top:0;height:env(safe-area-inset-top,0px);width:env(safe-area-inset-bottom,0px)" });
 document.body.appendChild(inset);
 // A zoomed element's rect in viewport px. Chromium before 128 (a TV's Tizen 6.5 is 85) reports it unzoomed, so on a TV
@@ -62,7 +65,29 @@ const zrect = (el) => { const r = el.getBoundingClientRect(), cs = getComputedSt
 function measure() { geo.H = innerHeight; geo.W = innerWidth; geo.sat = inset.offsetHeight; geo.sab = inset.offsetWidth; geo.top = zrect($(".top")).bottom + 4; geo.left = zrect(sheet).left; geo.dock = body.offsetTop; geo.views = $("#views").offsetTop; geo.rail = wide() ? 0 : rail.offsetHeight; }
 // Peek shows the dock (search + filters) and the player; the view switch waits below the edge until you raise the sheet.
 const snaps = () => { const H = geo.H; return { peek: H - geo.views - geo.sab, half: Math.round(H * 0.5), full: 72 + geo.sat }; };
-function sheetTo(name, v = 0) { if (wide()) return; if (sh.target !== name) buzz(4); sh.target = name; sh.v = v; if (!sh.raf) sh.raf = requestAnimationFrame(sheetStep); atlasRefit(); }
+// The player's density follows the pane, three steps (style.css): compact at peek (and while searching: the results
+// need the room), plus radio/cast/share at half, a full now-playing widget at full. It flips as a drag crosses into
+// a snap's catchment, not after release, and the re-layout is FLIPped relative to the sheet (which is mid-spring),
+// so each control glides from where it was.
+const DENSITY = { peek: 0, find: 0, half: 1, full: 2, side: 2 };
+const FLIP = ["#pv", "#pp", "#pn", "#pt", "#ph", "#pr", "#pc", "#ps", "#pm", "#player .scrub", "#views", "#body"];
+const snapFor = (name) => (wide() ? "side" : name === "full" && document.activeElement === q ? "find" : name);
+function setSnap(name) {
+  const was = sheet.dataset.snap; if (was === name) return;
+  if (reduced || !was || DENSITY[was] === DENSITY[name]) { sheet.dataset.snap = name; return; }
+  const els = FLIP.map((s) => $(s)).filter(Boolean), s0 = sheet.getBoundingClientRect(), r0 = els.map((e) => e.getBoundingClientRect());
+  sheet.dataset.snap = name;
+  const s1 = sheet.getBoundingClientRect();
+  els.forEach((e, i) => {
+    const a = r0[i], b = e.getBoundingClientRect(); if (!b.width) return;
+    if (!a.width) return e.animate([{ opacity: 0, transform: "scale(.6)" }, { opacity: 1, transform: "none" }], { duration: 300, delay: 70, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" });
+    const text = e.id === "pt" || e.id === "pm", wideEl = text || e.id === "body" || e.id === "views" || e.classList.contains("scrub");
+    const dx = a.left - s0.left - (b.left - s1.left), dy = a.top - s0.top - (b.top - s1.top), sx = wideEl ? 1 : a.width / b.width, sy = wideEl ? 1 : a.height / b.height;
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(sx - 1) < 0.01) return;
+    e.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, transformOrigin: "0 0", ...(text ? { opacity: 0.35 } : {}) }, { transform: "none", transformOrigin: "0 0", opacity: 1 }], { duration: 380, easing: "cubic-bezier(.22, 1.18, .36, 1)" });
+  });
+}
+function sheetTo(name, v = 0) { const felt = sheet.dataset.snap === snapFor(name); setSnap(snapFor(name)); if (wide()) return; if (sh.target !== name && !felt) haptic("touch"); /* a drag already ticked as it crossed */ sh.target = name; sh.v = v; if (!sh.raf) sh.raf = requestAnimationFrame(sheetStep); atlasRefit(); }
 let shLast = 0;
 function sheetStep(now) {
   sh.raf = 0;
@@ -70,29 +95,53 @@ function sheetStep(now) {
   const goal = snaps()[sh.target];
   if (reduced) { sh.y = goal; sh.v = 0; }
   else { const k = 520, c = 2 * Math.sqrt(k) * 0.92; const a = -k * (sh.y - goal) - c * sh.v; sh.v += a * dt; sh.y += sh.v * dt; } // slightly under-damped spring
-  setSheetY(sh.y);
-  sheet.style.setProperty("--open", Math.max(0, Math.min(1, (snaps().peek - sh.y) / (snaps().peek - snaps().full))).toFixed(3));
+  setSheetY(sh.y); // transform only: an inherited custom property written here restyled every row each frame
   if (Math.abs(sh.y - goal) > 0.4 || Math.abs(sh.v) > 4) sh.raf = requestAnimationFrame(sheetStep); else { sh.y = goal; setSheetY(goal); shLast = 0; }
 }
 function sheetPointer() {
-  const grabs = [$(".grab"), $("#player"), $(".dock")];
+  // The Sort + filter rail rides the sheet's top edge and reads as its header, so a vertical drag there moves the
+  // sheet too. Its chips still scroll sideways (touch-action: pan-x) and still tap: the drag only claims the
+  // pointer after 8 px of mostly-vertical travel, and then eats the click the chip would get on release.
+  const grabs = [$(".grab"), $("#player"), $(".dock"), rail];
+  const eatClick = () => { const f = (e) => { e.stopPropagation(); e.preventDefault(); }; addEventListener("click", f, { capture: true, once: true }); setTimeout(() => removeEventListener("click", f, { capture: true }), 450); };
+  const grabbed = (on) => sheet.classList.toggle("grabbed", on);
   const down = (e) => {
-    if (wide() || e.target.closest("button, input, .scrub, .filt")) return;
-    sh.drag = { x0: e.clientX, player: !!e.target.closest("#player"), y0: e.clientY, s0: sh.y, t: performance.now(), y: e.clientY, v: 0, moved: false };
-    e.currentTarget.setPointerCapture(e.pointerId); cancelAnimationFrame(sh.raf); sh.raf = 0;
+    // The search field drags too: a finger's contact patch on the grab pill is retargeted by Chrome's touch
+    // adjustment to the nearest tappable thing, which is the field, so excluding inputs made the pill dead on phones.
+    // Like the rail it claims the pointer only after 8 px of mostly-vertical travel; a tap still focuses it.
+    const onRail = e.currentTarget === rail, onQ = !onRail && !!e.target.closest("#q");
+    if (wide() || sh.drag || (onRail ? e.target.closest("#sortmenu, #sortbtn") || sm.open : e.target.closest("button, .scrub, .filt") || (!onQ && e.target.closest("input")))) return; // the Sort pill keeps its own hold-and-slide
+    sh.drag = { x0: e.clientX, player: !!e.target.closest("#player"), y0: e.clientY, s0: sh.y, t: performance.now(), y: e.clientY, v: 0, moved: false, rail: onRail, q: onQ, pending: onRail || onQ };
+    if (onRail || onQ) return;
+    e.currentTarget.setPointerCapture(e.pointerId); cancelAnimationFrame(sh.raf); sh.raf = 0; grabbed(true);
   };
   const move = (e) => {
     const d = sh.drag; if (!d) return;
+    if (d.pending) {
+      const ax = Math.abs(e.clientX - d.x0), ay = Math.abs(e.clientY - d.y0);
+      if ((d.rail && heldGesture) || (ax > 8 && ax > ay)) { sh.drag = null; return; } // a held chip, or a sideways swipe: the row scrolls / the caret moves
+      if (ay < 8) return;
+      if (d.q && document.activeElement === q) q.blur(); // dragging out of search: the keyboard goes, the sheet follows the finger
+      d.pending = false; d.y0 = d.y = e.clientY; d.s0 = sh.y; d.t = performance.now();
+      e.target.setPointerCapture?.(e.pointerId); cancelAnimationFrame(sh.raf); sh.raf = 0; grabbed(true); eatClick();
+    }
     const now = performance.now(), dy = e.clientY - d.y0; if (Math.abs(dy) > 4) d.moved = true;
     d.v = ((e.clientY - d.y) / Math.max(1, now - d.t)) * 1000; d.y = e.clientY; d.t = now;
     const S = snaps(); let y = d.s0 + dy; if (y < S.full) y = S.full - (S.full - y) * 0.25; if (y > S.peek) y = S.peek + (y - S.peek) * 0.25; // rubber band
     sh.y = y; setSheetY(y);
+    // The player's density steps at the midpoints between snaps, with a detent tick, so the controls grow under
+    // the finger instead of popping in after release.
+    const near = y > (S.peek + S.half) / 2 ? "peek" : y > (S.half + S.full) / 2 ? "half" : "full", snap = snapFor(near);
+    if (DENSITY[sheet.dataset.snap] !== DENSITY[snap]) { setSnap(snap); haptic("touch"); }
   };
   const up = (e) => {
     const d = sh.drag; sh.drag = null; if (!d) return;
+    grabbed(false);
+    if (d.pending) return; // a tap on a chip stays a tap, a tap on search focuses it
+    if ((d.rail || d.q) && !d.moved) return sheetTo(sh.target);
     // Swipe the player sideways: next / previous, the title sliding out the way it was thrown.
     const dx = e.clientX - d.x0, dy = e.clientY - d.y0;
-    if (d.player && Math.abs(dx) > 56 && Math.abs(dx) > 1.6 * Math.abs(dy)) { sheetTo(sh.target); haptic("select"); const pt = $("#pt"); pt.classList.remove("sw-l", "sw-r"); void pt.offsetWidth; pt.classList.add(dx < 0 ? "sw-l" : "sw-r"); return step(dx < 0 ? 1 : -1); }
+    if (d.player && Math.abs(dx) > 56 && Math.abs(dx) > 1.6 * Math.abs(dy)) { sheetTo(sh.target); haptic("touch"); const pt = $("#pt"); pt.classList.remove("sw-l", "sw-r"); void pt.offsetWidth; pt.classList.add(dx < 0 ? "sw-l" : "sw-r"); return step(dx < 0 ? 1 : -1); }
     if (!d.moved) return sheetTo(sh.target === "peek" ? "half" : sh.target === "half" ? "full" : "half");
     const S = snaps(), proj = sh.y + d.v * 0.18; // project the fling
     const name = Object.entries(S).sort((a, b) => Math.abs(a[1] - proj) - Math.abs(b[1] - proj))[0][0];
@@ -111,31 +160,46 @@ const A = createAtlas({
   region: () => {
     const top = geo.top;
     if (wide()) return { x: 0, y: top, w: geo.left, h: geo.H - top };
-    const bottom = snaps()[sh.target]; return { x: 0, y: top, w: geo.W, h: Math.max(140, bottom - top - geo.rail) };
+    const bottom = Number.isFinite(sh.y) ? sh.y : snaps()[sh.target]; return { x: 0, y: top, w: geo.W, h: Math.max(140, bottom - top - geo.rail) }; // the sheet's live edge, not where it's headed
   },
   onHold: (phase, n, x, y) => {
-    if (phase === "arm") return pressRing.arm(x, y, n?.level === 4 ? tone(n.t) : n ? colorOfNode(n) : null);
+    if (phase === "arm") { return pressRing.arm(x, y, n?.level === 4 ? tone(n.t) : n ? colorOfNode(n) : null); }
     if (phase === "cancel") return pressRing.hide();
     if (phase === "move") { pressRing.move(x, y); if (au && n?.level === 4 && n.t !== au.t) audition(n.t); return; }
     if (phase === "end") return au ? endAudition(n?.level === 4) : pressRing.hide();
     // fire: a track auditions; an emotion filters to itself; any other ring zooms to its wedge.
-    if (n?.level === 4) return audition(n.t);
+    if (n?.level === 4) { haptic("press"); return audition(n.t); }
     pressRing.hide(); if (!n) return;
     haptic("keep");
     if (n.level === 1) { toggleGroup(n.feel); state.view = "library"; like = null; const nm = grp(n.feel)?.name ?? n.feel; toast(groupOn(n.feel) ? `Only ${nm.toLowerCase()} · hold again to undo` : `${nm} filter off`); return run({ fly: true }); }
-    A.focus(n.id); if (n.level >= 1) scrollToGroup(n.feel);
+    A.focus(n.id); showNode(n);
   },
+  onDown: (n) => { if (n?.level === 4) warm(n.t); },
   onDetent: () => haptic("detent"),
+  onFeel: () => haptic("touch"),
   onCamera: () => layerCam(),
   onLayer: (k) => { buzz(6); mixAct("solo", k); },
   onTap: (n) => {
-    if (!n) { if (A.focusId !== "root") A.focus(A.graph.byId.get(A.focusId)?.parent?.id ?? "root"); return; } // empty tap steps out
+    if (!n && state.mapFeel) { state.mapFeel = null; return lightFeel(); } // empty tap: the lit feel lets go first
+    if (!n) { if (A.focusId !== "root") { const up = A.graph.byId.get(A.focusId)?.parent ?? A.graph.root; A.focus(up.id); showNode(up); } return; } // empty tap steps out
     buzz(5);
-    if (n.level === 4) return select(n.id, { play: true, fly: true, view: "track" });
-    A.focus(n.id === A.focusId ? n.parent?.id ?? "root" : n.id);
-    if (n.level >= 1) scrollToGroup(n.feel);
+    // Stay where I touched: a dot well inside the free map plays where the finger is; only one near an edge
+    // (half under the rail or the sheet) flies in. Rows, radio and steer still fly: there it means "here it lives".
+    if (n.level === 4) return select(n.id, { play: true, fly: !A.inView(n.id, 56), view: "track" });
+    // the map is the filter (M3): a feel's name lights that feel in place (the sheet stays put); tap the lit one to go in
+    if (n.level === 1 && n.feel && state.mapFeel !== n.feel) { state.mapFeel = n.feel; return lightFeel(); }
+    state.mapFeel = null;
+    const to = n.id === A.focusId ? n.parent ?? A.graph.root : n;
+    A.focus(to.id); showNode(to);
   },
 });
+// M3: a lit feel dims the rest of the map in place (no re-pack, no sheet move) and the player line names the count
+function lightFeel() {
+  buzz(5); const ids = state.mapFeel ? A.graph.leaves.filter((n) => n.feel === state.mapFeel).map((n) => n.id) : null;
+  if (!result.ranked) A.setLit(ids); lit = ids?.length ?? 0; renderPlayer();
+}
+let lit = 0;
+kickMap = () => { A.kick(); if (vid) placeVid(); };
 const colorOfNode = (n) => (org ? grp(n.feel)?.night : feelById[n.feel]?.night) ?? null;
 
 // --- layers (stems) ------------------------------------------------------------------------------
@@ -208,7 +272,7 @@ let au = null, heldGesture = false, pendingSeek = null;
 function audition(t) {
   if (!t || au?.t === t) return;
   if (!au) { au = { resume: !audio.paused, t: null, raf: 0, ph: 1 }; audio.pause(); }
-  au.t = t; heldGesture = true; haptic("tick");
+  au.t = t; au.at = performance.now(); au.failed = null; heldGesture = true; haptic("touch");
   aud2.src = streamUrl(t);
   aud2.addEventListener("loadedmetadata", () => { if (au?.t !== t) return; const d = aud2.duration || t.dur || 60; aud2.currentTime = Math.max(0, Math.min(d * 0.33, d - 20)); aud2.play().catch(() => {}); }, { once: true });
   pressRing.fire(tone(t)); A.focusId = t.id; // its pill names it on the map
@@ -219,20 +283,21 @@ function feelBeat() {
   if (aud2.paused || reduced) return;
   const b = beatAt(aud2.currentTime, au.t); if (!b) return;
   pressRing.pulse(Math.exp(-b.ph * 5) * b.acc);
-  if (b.ph < au.ph && b.acc >= 0.45) haptic(b.acc >= 0.7 ? "bar" : "beat"); // a new beat started
+  if (b.ph < au.ph && b.acc >= 0.45 && performance.now() - au.at > 250) haptic(b.acc >= 0.7 ? "bar" : "beat"); // a new beat started (not on top of the new-dot tick)
   au.ph = b.ph;
 }
 function endAudition(keepIt) {
   if (!au) return pressRing.hide();
-  const { t, resume } = au, at = aud2.currentTime; cancelAnimationFrame(au.raf); au = null; pressRing.hide(); aud2.pause();
-  if (keepIt && t) {
+  const { t, resume, failed: au0failed } = au, at = aud2.currentTime; cancelAnimationFrame(au.raf); au = null; pressRing.hide(); aud2.pause();
+  if (keepIt && t && au0failed !== t.id) {
     haptic("keep");
     if (t.id === state.sel) { audio.currentTime = at; audio.play().catch(() => {}); return; }
     pendingSeek = at; return select(t.id, { play: true, keepScroll: true, from: state.view === "track" ? null : state.view });
   }
-  haptic("cancel"); A.focusId = state.sel ?? "root";
+  if (au0failed !== t?.id) haptic("release"); A.focusId = state.sel ?? "root"; // a failed one already buzzed its error
   if (resume) audio.play().catch(() => {});
 }
+aud2.addEventListener("error", () => { if (!au?.t || !aud2.getAttribute("src")) return; au.failed = au.t.id; haptic("error"); toast("This one won't stream here; open its source ↗", 4000); });
 audio.addEventListener("loadedmetadata", () => { if (pendingSeek != null) { audio.currentTime = pendingSeek; pendingSeek = null; } });
 pressable(body, ".trk", {
   color: (el) => tone(byId.get(el.dataset.id)),
@@ -342,7 +407,7 @@ const sortUp = (e) => {
 sortBtn.addEventListener("pointerup", sortUp); sortBtn.addEventListener("pointercancel", sortUp);
 sortBtn.addEventListener("contextmenu", (e) => e.preventDefault());
 sortMenu.addEventListener("pointerdown", (e) => { const b = e.target.closest("[data-lens]"); if (b) lightRow(b, e.clientX, e.clientY); }); // a tap fills from the fingertip
-sortMenu.addEventListener("click", (e) => { const b = e.target.closest("[data-lens]"); if (!b) return; if (b !== sm.hot) lightRow(b, e.clientX, e.clientY); pickLens(b, () => { if (b.dataset.lens !== state.lens) { buzz(4); setLens(b.dataset.lens); } }); });
+sortMenu.addEventListener("click", (e) => { const b = e.target.closest("[data-lens]"); if (!b) return; if (b !== sm.hot) lightRow(b, e.clientX, e.clientY); pickLens(b, () => { if (b.dataset.lens !== state.lens) { haptic("keep"); setLens(b.dataset.lens); } }); });
 document.addEventListener("pointerdown", (e) => { if (sm.open && !e.target.closest("#sortmenu, #sortbtn")) closeSort(); }, true);
 
 function renderChips() {
@@ -393,13 +458,18 @@ async function run({ fly = false, scroll = true } = {}) {
   if (ids !== atlasIds) { atlasIds = ids; A.setTracks(pool, org); }
   $("#count").textContent = pool.length === all.length ? all.length.toLocaleString() : `${pool.length.toLocaleString()} / ${all.length.toLocaleString()}`;
   const filtered = result.ranked;
+  state.mapFeel = null; lit = 0; // any new search or filter supersedes a lit feel
   A.setLit(filtered ? result.hits.map((h) => h.t.id) : null);
   A.setFeatured(result.ranked ? result.hits.slice(0, 8).map((h) => h.t.id) : []);
   renderChips(); renderViews(); renderBody(scroll); saveHash();
   if (fly) { if (result.ranked || filtered) A.flyToIds(result.hits.slice(0, result.ranked ? 40 : 400).map((h) => h.t.id)); else A.focus("root"); }
 }
+// A Spotify link pasted (or typed) into the search box loads that playlist/album/song instead of searching for it.
+const spotifyLinkIn = (s) => /^\s*(https?:\/\/open\.spotify\.com\/(intl-[\w-]+\/)?(playlist|album|track)\/[A-Za-z0-9]{22}\S*|https?:\/\/(spotify\.link|spotify\.app\.link)\/\w+\S*|spotify:(playlist|album|track):[A-Za-z0-9]{22})\s*$/i.test(s);
+q.addEventListener("input", (e) => { if (spotifyLinkIn(q.value) && !cast.isTV) { e.stopImmediatePropagation(); const v = q.value.trim(); q.value = ""; q.blur(); loadLink(v); } });
 q.addEventListener("input", () => { like = null; state.view = "library"; clearTimeout(debounce); debounce = setTimeout(() => run({ fly: true }), 180); });
 q.addEventListener("focus", () => { warmModel(); if (!wide()) sheetTo("full"); }); // the keyboard takes the bottom; results go above it
+q.addEventListener("blur", () => setSnap(snapFor(sh.target))); // done searching: the full player comes back
 q.addEventListener("keydown", (e) => { if (e.key === "Enter") { q.blur(); run({ fly: true }); if (state.q) searchWeb(true); } if (e.key === "Escape") { q.value = ""; like = null; run({ fly: true }); q.blur(); } });
 $("#clear").onclick = () => { q.value = ""; like = null; run({ fly: true }); };
 
@@ -426,16 +496,19 @@ const ICON = {
   pause: `<svg viewBox="0 0 20 20"><rect x="5" y="4.5" width="3.4" height="11" rx="1" fill="currentColor"/><rect x="11.6" y="4.5" width="3.4" height="11" rx="1" fill="currentColor"/></svg>`,
   heart: `<svg viewBox="0 0 20 20"><path d="M10 16.5s-6-3.7-6-8.2A3.3 3.3 0 0 1 10 6a3.3 3.3 0 0 1 6 2.3c0 4.5-6 8.2-6 8.2z" fill="currentColor"/></svg>`,
 };
+// Only the first screenful of a paint (14 rows, counted across every group) rises in; the rest are below the
+// fold, and animating them too (each feel group restarted at 0: ~170 rows) cost ~2 s of style a search on a phone.
+let rowN = 0;
 const rowHTML = (t, i, reason) => {
-  const playing = state.sel === t.id && !audio.paused;
-  return `<button class="trk ${state.sel === t.id ? "sel" : ""} ${playing ? "playing" : ""} ${i < 14 && animateRows ? "" : "q"}" data-id="${esc(t.id)}" style="--c:${tone(t)};--i:${i};--beat:${(60 / (t.bpm || 100)).toFixed(3)}s">
+  const playing = state.sel === t.id && !audio.paused, n = rowN++;
+  return `<button class="trk ${state.sel === t.id ? "sel" : ""} ${playing ? "playing" : ""} ${n < 14 && animateRows ? "" : "q"}" data-id="${esc(t.id)}" style="--c:${tone(t)};--i:${n};--beat:${(60 / (t.bpm || 100)).toFixed(3)}s">
     <span class="pl">${playing ? `<span class="eq"><i></i><i></i><i></i></span>` : ICON.play}</span>
     <span class="tt"><b>${esc(t.title)}</b><small>${t.f ? `${bpmOf(t)} bpm · ${t.f.camelot} · ` : t.bpm ? `${t.bpm} bpm · ` : ""}${esc(styleName(t.family, t.style))} · ${esc(t.author)}${t.src === "web" ? ` · ${esc(t.provider)}` : ""}</small>${(reason ?? why.get(t.id)) ? `<em class="why">${esc(reason ?? why.get(t.id))}</em>` : ""}</span>
-    <span class="du">${mmss(t.dur)}</span><span class="hv ${state.picks.has(t.id) ? "on" : ""}" data-heart="${esc(t.id)}" role="button" aria-label="Like">${ICON.heart}${social.room.likes[t.id] ? `<small>${social.compact(social.room.likes[t.id])}</small>` : ""}</span></button>`;
+    <span class="du">${mmss(t.dur)}${social.room.streams[t.id] ? `<small title="streams">▶ ${social.compact(social.room.streams[t.id])}</small>` : ""}</span><span class="hv ${state.picks.has(t.id) ? "on" : ""}" data-heart="${esc(t.id)}" role="button" aria-label="Like">${ICON.heart}${social.room.likes[t.id] ? `<small>${social.compact(social.room.likes[t.id])}</small>` : ""}</span></button>`;
 };
 let animateRows = true;
 function renderBody(scroll = true) {
-  animateRows = scroll; // a scroll-to-top render is a new result set; in-place re-renders (pick, select) stay still
+  animateRows = scroll; rowN = 0; // a scroll-to-top render is a new result set; in-place re-renders (pick, select) stay still
   const hits = result.hits;
   const sel = state.sel && byId.get(state.sel);
   if (state.view === "track" && sel) return paint(cardHTML(sel), scroll);
@@ -443,13 +516,21 @@ function renderBody(scroll = true) {
   if (state.view === "community") return paint(communityHTML(), scroll);
   if (state.view === "library" && (state.browse !== "feel" || state.open)) return paint(browseHTML(), scroll);
   let html = browseBar();
+  const sn = scope && !like && !state.q && A.graph.byId.get(scope);
+  if (sn) return paint(html + scopeHTML(sn, hits), scroll); // a scoped page opens on its own heading
   const label = like ? `Sounds like “${esc(like.title)}”` : state.q ? `“${esc(state.q)}”` : state.feels.size || state.bands.size || state.cc0 || state.picksOnly ? "Filtered" : "Every track";
   html += `<div class="sum"><b>${label}</b><span>${hits.length.toLocaleString()} ${hits.length === 1 ? "track" : "tracks"}${result.ranked ? (like?.f ? " · by ear" : qv || like ? " · semantic" : " · words") : ""}</span></div>`;
   // Group by feel (the atlas's first ring); ranked searches keep their order inside each group and
   // order groups by their best hit, so the strongest vibe comes first.
   if (!state.q && !like) html += mineHTML();
+  // A typed query leads with its best few in true rank order: grouped alone, the top hit's feel filled up with weak
+  // matches (a tag or description mentioning "rain") ahead of strong hits filed under other feels (#83).
+  const best = state.q && result.ranked && !like ? hits.slice(0, 6) : [];
+  bestIds = new Set(best.map((h) => h.t.id));
+  if (best.length > 1 && hits.length > best.length) html += `<section class="grp"><h3><i></i>Best matches</h3>${best.map((h, i) => rowHTML(h.t, i)).join("")}</section>`;
+  else bestIds.clear();
   const groups = new Map();
-  hits.forEach((h, i) => { const f = grpOf(h.t); if (!groups.has(f)) groups.set(f, { f, best: i, rows: [] }); groups.get(f).rows.push(h.t); });
+  hits.forEach((h, i) => { if (bestIds.has(h.t.id)) return; const f = grpOf(h.t); if (!groups.has(f)) groups.set(f, { f, best: i, rows: [] }); groups.get(f).rows.push(h.t); });
   const rank = (id) => (org ? grp(id).i : FEELS.findIndex((F) => F.id === id));
   const order = [...groups.values()].sort((a, b) => (result.ranked ? a.best - b.best : rank(a.f) - rank(b.f)));
   const LIM = result.ranked ? 40 : 30;
@@ -458,8 +539,8 @@ function renderBody(scroll = true) {
   else for (const g of order) {
     const F = grp(g.f), bpms = g.rows.map((t) => t.bpm).filter(Boolean), more = g.rows.length - LIM;
     // The group's sub-moods as tinted swatches, biggest first: the same shades the atlas draws.
-    const subs = new Map(); for (const t of g.rows) { const [id, name, tint] = sub(t), e = subs.get(id) ?? { name, tint, n: 0 }; e.n++; subs.set(id, e); }
-    const styles = [...subs.values()].sort((a, b) => b.n - a.n).slice(0, 4).map((e) => `<span style="--t:${tinted(g.f, e.tint)}"><i></i>${esc(e.name)}</span>`).join("");
+    const subs = new Map(); for (const t of g.rows) { const [id, name, tint] = sub(t), e = subs.get(id) ?? { name, tint, n: 0, node: `a:${g.f}:${id}` }; e.n++; subs.set(id, e); }
+    const styles = [...subs.values()].sort((a, b) => b.n - a.n).slice(0, 4).map((e) => `<span data-scope="${esc(e.node)}" style="--t:${tinted(g.f, e.tint)}"><i></i>${esc(e.name)}</span>`).join("");
     html += `<section class="grp" data-feel="${g.f}" style="--c:${F.night}"><h3 data-focus="f:${g.f}"><i></i>${F.name}<small>${g.rows.length}${bpms.length ? ` · ${Math.min(...bpms)}–${Math.max(...bpms)} bpm` : ""}</small><em class="subs">${styles}</em></h3>
       ${g.rows.slice(0, g.open ? 400 : LIM).map((t, i) => rowHTML(t, i)).join("")}${more > 0 ? `<button class="more" data-more="${g.f}">Show ${more} more ${F.name.toLowerCase()} tracks</button>` : ""}</section>`;
   }
@@ -480,7 +561,17 @@ function paint(html, scroll) {
   body.innerHTML = html; body.dataset.v = state.view; body.classList.toggle("calm", same || seen);
   if (was) GLIDE.forEach((s, g) => { const els = [...body.querySelectorAll(s)]; if (els.length !== was[g].length) return;
     const now = els.map((el) => el.style.cssText); els.forEach((el, i) => { el.style.cssText = was[g][i]; }); body.offsetWidth; els.forEach((el, i) => { el.style.cssText = now[i]; }); });
-  restPulse(); if (scroll) body.scrollTop = 0; watchLayers();
+  restPulse(); if (scroll) body.scrollTop = 0; watchLayers(); fitSubs();
+}
+// A feel heading shows as many of its styles as fit beside its name, whole, and drops the rest (they are
+// a tap away on the feel's page): a swatch cut in half, or slid under the name, can't be read or tapped.
+function fitSubs() {
+  for (const em of body.querySelectorAll(".grp h3 em.subs")) {
+    const ss = [...em.children]; ss.forEach((s) => { s.hidden = false; });
+    // Right-aligned, so overflow runs out the left edge (scrollWidth can't see it): compare the first one's edge.
+    const fits = () => ss[0].getBoundingClientRect().left >= em.getBoundingClientRect().left - 0.5;
+    for (let i = ss.length - 1; i > 0 && !fits(); i--) ss[i].hidden = true;
+  }
 }
 // --- browse: artists, albums, genres, recent (browse.js) -----------------------------------------------
 // Lists come from what the search and filters keep; a page's songs are its play order, so Play, Shuffle
@@ -552,7 +643,7 @@ function communityHTML() {
   const pl = R.playlists.map((p) => `<div class="pl-card ${state.plist?.id === p.id ? "on" : ""}" data-pl="${p.id}"><button class="pl-go" data-plplay="${p.id}" aria-label="Play ${esc(p.name)}">${ICON.play}</button>
     <span class="tt"><b>${esc(p.name)}</b><small>${p.tracks.length} track${p.tracks.length === 1 ? "" : "s"} · ${p.plays} play${p.plays === 1 ? "" : "s"}${p.own ? " · yours" : ""}</small></span>
     <span class="hv ${p.liked ? "on" : ""}" data-plheart="${p.id}" role="button" aria-label="Like playlist">${ICON.heart}${p.likes ? `<small>${p.likes}</small>` : ""}</span>${p.own ? `<button class="pl-x" data-plx="${p.id}" aria-label="Unpublish">×</button>` : ""}</div>`).join("");
-  return `<div class="sum"><b>Community</b><span>${social.compact(R.views)} views · ${social.compact(R.visitors)} listeners · ${social.compact(R.plays)} plays</span></div>
+  return `<div class="sum"><b>Community</b><span>${social.compact(R.views)} views · ${social.compact(R.visitors)} listeners · ${social.compact(R.plays)} streams</span></div>
     <section class="room"><div class="live-big"><i></i><b>${R.here}</b> here now<span>${R.listening} listening</span></div>
       <div class="radio-row"><button data-radio="ear" class="${state.radio === "ear" ? "on" : ""}"><b>By-ear radio</b><small>${state.sel ? `from “${esc(byId.get(state.sel)?.title)}”, endless` : "endless, drifting by sound"}</small></button><button data-radio="crowd" class="${state.radio === "crowd" ? "on" : ""}"><b>Crowd radio</b><small>what people here love and play</small></button></div></section>
     ${nowIds.length ? `<section class="grp" style="--c:#4fd69a"><h3><i></i>Playing right now<small>${R.listening} listening</small></h3>${rows(nowIds, (t) => `${cnt[t.id]} listening now`)}</section>` : ""}
@@ -560,14 +651,17 @@ function communityHTML() {
       <form class="pub" id="pub"><input id="pubname" maxlength="60" placeholder="${state.picks.size ? `Name a playlist of your ${state.picks.size} ${state.picks.size === 1 ? "pick" : "picks"}…` : "Heart some tracks to publish a playlist"}" ${state.picks.size ? "" : "disabled"} /><button ${state.picks.size ? "" : "disabled"}>Publish</button></form>
       ${pl || `<div class="empty">No playlists yet. Publish your picks and be the first.</div>`}</section>
     ${liked.length ? `<section class="grp" style="--c:#ff86b8"><h3><i></i>Most liked</h3>${rows(liked, (t) => `♥ ${R.likes[t.id]}`)}</section>` : ""}
-    ${R.top.length ? `<section class="grp" style="--c:#6ea8ff"><h3><i></i>Most played</h3>${rows(R.top.slice(0, 20).map(([id]) => id), (t) => `${R.top.find(([id]) => id === t.id)[1]} plays`)}</section>` : ""}`;
+    ${R.top.length ? `<section class="grp" style="--c:#6ea8ff"><h3><i></i>Most streamed</h3>${rows(R.top.slice(0, 20).map(([id]) => id), (t) => `▶ ${social.compact(R.streams[t.id] ?? 0)} streams`)}</section>` : ""}`;
 }
 function renderLive() {
   const R = social.room, el = $("#live"); if (!el) return;
   el.hidden = !R.on;
   el.innerHTML = `<i></i><b>${R.here}</b><span>here</span><span class="sep"></span><b>${social.compact(R.views)}</b><span>visits</span>`;
   el.title = `${R.here} here now, ${R.listening} listening · ${R.views.toLocaleString()} views · ${R.visitors.toLocaleString()} listeners`;
+  // live counts grow ("1.2k visits"): when the header row can't hold them, the pill keeps "here" and drops visits
+  el.classList.remove("tight"); const row = el.parentElement; if (row.scrollWidth > row.clientWidth + 1) el.classList.add("tight");
 }
+addEventListener("resize", () => renderLive());
 let roomT = 0;
 social.onRoom(() => { renderLive(); renderPlayer(); clearTimeout(roomT); roomT = setTimeout(() => { if (tuning) return; if (state.view === "community" || state.view === "track") { const st = body.scrollTop; renderBody(false); body.scrollTop = st; } }, 120); });
 function startRadio(kind) {
@@ -619,6 +713,7 @@ function cardHTML(t) {
   ];
   return `<article class="card" style="--c:${c}">
     <div class="lin">${LEVELS.map((L, i) => `<div class="lv"><b>0${i + 1}</b><span class="k">${L}</span><span class="v">${i === 3 ? rows[i][0] : esc(rows[i][0])}</span>${rows[i][1] ? `<span class="s">${i === 3 ? rows[i][1] : esc(rows[i][1])}</span>` : ""}</div>`).join("")}</div>
+    ${social.room.on ? `<div class="pop"><span>♥ <b>${social.compact(social.room.likes[t.id] ?? 0)}</b> ${(social.room.likes[t.id] ?? 0) === 1 ? "like" : "likes"}</span><span>▶ <b>${social.compact(social.room.streams[t.id] ?? 0)}</b> ${(social.room.streams[t.id] ?? 0) === 1 ? "stream" : "streams"}</span><small>from everyone</small></div>` : ""}
     ${profileHTML(t, tune ? tune.p : null)}
     ${tuneHTML(t)}
     ${layersHTML(t)}
@@ -626,7 +721,7 @@ function cardHTML(t) {
     ${t.tags?.length ? `<div class="tags">${t.tags.slice(0, 8).map((x) => `<span>${esc(x)}</span>`).join("")}</div>` : ""}
     ${t.desc ? `<p class="desc">${esc(t.desc)}</p>` : ""}
     <div class="lic"><span class="badge">${esc(t.license)}</span><code>${esc(creditLine(t))}</code></div>
-    <div class="acts"><button data-act="similar">More like this</button><button data-act="credit">Copy credit</button><button data-act="pick" class="${state.picks.has(t.id) ? "on" : ""}">${state.picks.has(t.id) ? "♥ Picked" : "♥ Pick"}</button>${t.sourceUrl ? `<a href="${esc(t.sourceUrl)}" target="_blank" rel="noopener">Source ↗</a>` : ""}</div>
+    <div class="acts"><button data-act="similar">More like this</button><button data-act="credit">Copy credit</button><button data-act="video" class="${vid ? "on" : ""}">${vid ? "▣ Video off" : "▶ Under your video"}</button><button data-act="pick" class="${state.picks.has(t.id) ? "on" : ""}">${state.picks.has(t.id) ? "♥ Picked" : "♥ Pick"}</button>${t.sourceUrl ? `<a href="${esc(t.sourceUrl)}" target="_blank" rel="noopener">Source ↗</a>` : ""}</div>
   </article>`;
 }
 // --- tune: the Track pane's meters steer what plays ----------------------------------------------
@@ -687,9 +782,38 @@ body.addEventListener("input", (e) => {
   const kc = meterColor(k, v); if (kc) mb.parentElement.style.setProperty("--k", kc);
   const b = mb.parentElement.querySelector(".mw b"), p0 = Math.round((t.p[k] ?? v) * 100), p1 = Math.round(v * 100);
   if (b) b.textContent = p0 === p1 ? `${ord(p0)} pct` : `${ord(p0)} → ${ord(p1)} pct`;
+  // Steering is felt (M4): each time the closest song under the meter changes, one touch (at most every 90 ms),
+  // so a drag counts the songs it passes. tune.path keeps them in order. The match (~12 ms over 1,815 songs) runs
+  // off the input event, at most once per 90 ms, so the thumb and the meter never wait on it.
+  if (!tune.leadT) tune.leadT = setTimeout(() => {
+    if (!tune) return; tune.leadT = 0;
+    const lead = tuneMatch(byId.get(tune.seed), tune.p, all, 1, { withSeed: true })[0]?.t.id;
+    if (lead && lead !== tune.lead) { (tune.path ??= []).push(lead); tune.lead = lead; buzz(); }
+  }, 90);
   clearTimeout(tuneT); tuneT = setTimeout(retune, 260); // a pause in the drag is enough to change the song
 });
 
+// A family or style (Rock & Pop, Indie…) scopes the list to its own songs under its own heading; a feel jumps to its
+// group; the root clears the scope. The map and the list always name the same place.
+let scope = null;
+const scopeTracks = (n) => (n.level === 3 ? n.tracks : n.children.flatMap((c) => c.tracks ?? []));
+function showNode(n) {
+  const was = scope; scope = n && n.level >= 2 ? n.id : null;
+  if (scope) { if (!wide() && sh.target === "peek") sheetTo("half"); state.view = "library"; state.browse = "feel"; state.open = null; renderViews(); renderBody(true);
+    const hd = body.querySelector(".bhead.scope"); if (hd) body.scrollTop = hd.offsetTop - 10; return; } // open on its heading, the mode bar just above
+  if (was) { if (state.view === "library") renderBody(true); }
+  if (n?.level === 1) scrollToGroup(n.feel);
+}
+function scopeHTML(n, hits) {
+  const ids = new Set(scopeTracks(n).map((t) => t.id)), rows = hits.filter((h) => ids.has(h.t.id)).map((h) => h.t);
+  const top = n.parent?.level === 2 ? n.parent.parent : n.parent, F = grp(n.feel), bpms = rows.map((t) => t.bpm).filter(Boolean);
+  const path = [top?.name, n.level === 3 ? n.parent.name : null].filter(Boolean).map(esc).join(" · ");
+  const kids = n.level === 2 && n.children.length > 1 ? `<em class="subs scopes">${n.children.map((c) => `<span data-scope="${esc(c.id)}" style="--t:${tinted(n.feel, c.tint)}"><i></i>${esc(c.name)}</span>`).join("")}</em>` : "";
+  return `<div class="bhead scope" style="--c:${F?.night ?? "var(--ink)"}"><button class="bback" data-scope="${esc(n.parent?.id ?? "root")}" aria-label="Back to ${esc(n.parent?.name ?? "every track")}">‹ ${esc(n.parent?.name ?? "Every track")}</button>
+    <h2>${esc(n.name)}</h2><p>${path ? `${path} · ` : ""}${rows.length} ${rows.length === 1 ? "song" : "songs"}${bpms.length ? ` · ${Math.min(...bpms)}–${Math.max(...bpms)} bpm` : ""}</p>${kids}</div>
+    <section class="grp scoped" data-scope-id="${esc(n.id)}" style="--c:${F?.night ?? "var(--ink)"}">
+    ${rows.length ? rows.map((t, i) => rowHTML(t, i)).join("") : `<div class="empty">No ${esc(n.name)} tracks match these filters.</div>`}</section>`;
+}
 function scrollToGroup(feel) { if (state.view !== "library") setView("library", false); const g = body.querySelector(`.grp[data-feel="${feel}"]`); if (g) { if (!wide() && sh.target === "peek") sheetTo("half"); body.scrollTo({ top: g.offsetTop - 8, behavior: reduced ? "auto" : "smooth" }); } }
 
 body.addEventListener("click", async (e) => {
@@ -700,14 +824,17 @@ body.addEventListener("click", async (e) => {
   if (e.target.closest("[data-back]")) { buzz(4); state.open = null; renderBody(true); return saveHash(); }
   const bp = e.target.closest("[data-bplay]"); if (bp) { buzz(5); return playPage(null, bp.dataset.bplay === "shuffle"); }
   const row = e.target.closest(".trk");
+  if (row && row.closest("[data-mlist]")) { buzz(5); return row.dataset.id === state.sel ? togglePlay() : select(row.dataset.id, { play: true, fly: true, keepScroll: true }); } // stays in the playlist queue
   if (row && row.closest("[data-blist]")) { buzz(5); return row.dataset.id === state.sel && state.plist?.id?.startsWith("page:") ? togglePlay() : playPage(row.dataset.id); }
   if (row) { buzz(5); const id = row.dataset.id; return id === state.sel ? togglePlay() : select(id, { play: true, fly: true, keepScroll: true, from: state.view, tuned: !!row.closest(".tunes") }); }
+  const sc = e.target.closest("[data-scope]"); if (sc) { e.stopPropagation(); buzz(4); const n = A.graph.byId.get(sc.dataset.scope) ?? A.graph.root; A.focus(n.id); return showNode(n); }
   const h = e.target.closest("[data-focus]"); if (h) { buzz(4); return A.focus(h.dataset.focus); }
   const desc = e.target.closest(".desc"); if (desc) return desc.classList.toggle("open");
-  const more = e.target.closest("[data-more]"); if (more) { more.outerHTML = (result.hits.filter((x) => grpOf(x.t) === more.dataset.more).slice(result.ranked ? 40 : 30).map((x, i) => rowHTML(x.t, i)).join("")); return; }
+  const more = e.target.closest("[data-more]"); if (more) { rowN = 0; more.outerHTML = (result.hits.filter((x) => grpOf(x.t) === more.dataset.more && !bestIds.has(x.t.id)).slice(result.ranked ? 40 : 30).map((x, i) => rowHTML(x.t, i)).join("")); return; }
   if (e.target.closest("#web")) return searchWeb();
   const mn = e.target.closest("[data-mine]"); if (mn) { buzz(5); return mn.dataset.mine === "regrant" ? mineDo("your folder", (B, p) => B.regrantFolder(p).then((r) => ((mine.regrant = false), r))) : mineMenu(); }
   const mp = e.target.closest("[data-mpl]"); if (mp) { buzz(5); return playMine(mp.dataset.mpl); }
+  if (e.target.closest("[data-srvs]")) { buzz(5); return serversMenu(); }
   const ph = e.target.closest("[data-plheart]"); if (ph) { e.stopPropagation(); buzz(8); const p = social.room.playlists.find((x) => x.id === ph.dataset.plheart); return p && social.likePlaylist(p.id, !p.liked); }
   const pp = e.target.closest("[data-plplay]"); if (pp) { buzz(5); return playPlaylist(pp.dataset.plplay); }
   const px = e.target.closest("[data-plx]"); if (px) { buzz(5); await social.unpublish(px.dataset.plx).catch(() => {}); return toast("Playlist unpublished"); }
@@ -716,6 +843,7 @@ body.addEventListener("click", async (e) => {
   const act = e.target.closest("[data-act]")?.dataset.act, t = state.sel && byId.get(state.sel);
   if (!act || !t) return;
   if (act === "pick") pick(t.id);
+  if (act === "video") { if (vid) vidOff(); else pickVid(); return; }
   if (act === "credit") { await copy(creditLine(t)); toast("Credit line copied"); }
   if (act === "similar" && t.f && soundReady()) return setView("similar");
   if (act === "reseed") { reseed(); return renderBody(true); }
@@ -762,9 +890,10 @@ function pickFiles(B, prog) { // phones and browsers without folder handles: a f
   });
 }
 async function mineMenu() {
-  const B = await byom(), s = await B.sources(), any = s.dir || s.files || s.plex || s.spotify;
+  const B = await byom(), s = await B.sources(), any = s.dir || s.files || s.plex || s.spotify || s.links;
   const m = document.createElement("div"); m.className = "castmenu";
   m.innerHTML = `<div class="cm"><b>Bring your own music</b>
+    <button data-m="link"><i>⎘</i><span>Paste a Spotify link<small>Playlist, album or song · plays from YouTube, no sign-in</small></span></button>
     <button data-m="files"><i>▤</i><span>${B.canKeepFolder() ? "A music folder" : "Music files"}<small>${B.canKeepFolder() ? "Your VLC or music folder · playlists come along" : "Pick songs and .m3u / .xspf playlists"}</small></span></button>
     <button data-m="plex"><i>▶</i><span>Plex<small>${s.plex ? "Signed in · tap to reload" : "Sign in with plex.tv · streams from your server"}</small></span></button>
     <button data-m="spotify" ${B.SPOTIFY_ID ? "" : "disabled"}><i>●</i><span>Spotify<small>${!B.SPOTIFY_ID ? "Coming soon" : s.spotify ? "Signed in · tap to reload" : "Liked songs and playlists · plays in Spotify (Premium)"}</small></span></button>
@@ -779,20 +908,94 @@ async function mineMenu() {
     const tab = k === "plex" && !s.plex ? window.open("about:blank", "_blank") : null; // opened inside the tap, or popup blockers eat it
     if (k === "plex") mineDo("Plex", async (B, p) => { if (!s.plex) { toast("Sign in on the Plex tab, then come back"); await B.plexSignIn((u) => (tab ? (tab.location.href = u) : window.open(u, "_blank"))); } return B.plexLibrary((await B.kv.get("plex")).token, p); });
     if (k === "spotify") s.spotify ? mineDo("Spotify", (B, p) => B.spotifyLibrary(p)) : B.spotifySignIn();
+    if (k === "link") linkBox();
     if (k === "forget") forgetMine(B);
   };
 }
+// A pasted Spotify link: its songs land on the map as yours and play from YouTube (byom.js spotifyLink).
+function linkBox(value = "") {
+  const m = document.createElement("div"); m.className = "castmenu linkbox";
+  m.innerHTML = `<form class="cm"><b>Paste a Spotify link</b>
+    <input name="u" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="open.spotify.com/playlist/…" aria-label="Spotify playlist, album or song link" />
+    <div class="lbrow"><button type="button" data-l="paste">Paste</button><button type="submit" class="go">Load &amp; play</button></div>
+    <button type="button" class="srvline" data-l="srv">Plays from <b>${esc(mine.server ?? "…")}</b><span>Change</span></button>
+    <small>Public playlists, albums and songs. Each song plays from its YouTube match.</small></form>`;
+  document.body.append(m); requestAnimationFrame(() => m.classList.add("on"));
+  const f = m.querySelector("form"), inp = f.u; inp.value = value;
+  const close = () => { m.classList.remove("on"); setTimeout(() => m.remove(), 250); };
+  const go = () => { const v = inp.value.trim(); if (!v) return inp.focus(); close(); loadLink(v); };
+  m.onclick = (e) => { if (e.target === m) close(); };
+  f.onsubmit = (e) => { e.preventDefault(); go(); };
+  inp.addEventListener("paste", () => setTimeout(go, 0)); // paste is the whole gesture
+  f.querySelector("[data-l=srv]").onclick = () => serversMenu();
+  serverName().then((nm) => { const b = f.querySelector("[data-l=srv] b"); if (b) b.textContent = nm ?? "not reachable"; });
+  f.querySelector("[data-l=paste]").onclick = async () => { try { inp.value = await navigator.clipboard.readText(); go(); } catch { inp.focus(); toast("Long-press the box and choose Paste"); } };
+  if (value) go(); else setTimeout(() => inp.focus(), 60);
+}
+async function loadLink(url) {
+  const B = await byom();
+  if (!B.isSpotifyLink(url)) return toast("That isn't a Spotify playlist, album or song link");
+  let got = null;
+  await mineDo("Spotify link", async (B, p) => (got = await B.spotifyLink(url, p)));
+  const pl = got?.playlists[0]; if (!pl) return;
+  state.view = lastView = "library"; state.browse = "feel"; state.open = null; // the list shows under "Your music", in order
+  playMine(pl.id); // plays song 1; the list is the queue
+  serverName().then(() => renderBody(false)); // names the server pill
+  if (!wide() && sh.target === "peek") sheetTo("half");
+}
+// --- Aural servers on the tailnet: see every machine running Aural and pick the one that plays -------------
+// The current bridge lists them (a browser can't see the tailnet itself). A bridge finds and streams pasted
+// songs; aural-local (:4317) is the system-wide DSP chain the Aural pane drives.
+async function serverName() {
+  const B = await byom();
+  try { const r = await fetch(B.bridge() + "/api/health", { signal: AbortSignal.timeout(6000) }); const j = await r.json(); mine.server = j.name ?? new URL(B.bridge()).hostname.split(".")[0]; }
+  catch { mine.server = null; }
+  return mine.server;
+}
+async function serversMenu() {
+  const B = await byom(), m = document.createElement("div"); m.className = "castmenu srvmenu";
+  m.innerHTML = `<div class="cm"><b>Aural servers on your tailnet</b><p class="srvnote">Looking…</p><div class="srvlist"></div><button class="ghost" data-x>Close</button></div>`;
+  document.body.append(m); requestAnimationFrame(() => m.classList.add("on"));
+  const close = () => { m.classList.remove("on"); setTimeout(() => m.remove(), 250); };
+  m.onclick = (e) => { if (e.target === m || e.target.closest("[data-x]")) close(); };
+  const list = m.querySelector(".srvlist"), note = m.querySelector(".srvnote");
+  let r; try { r = await B.servers(); } catch (e) { note.textContent = e.message; return; }
+  const cur = B.bridge();
+  note.textContent = r.servers.length ? `${r.servers.length} found · listed by ${r.from}` : "No Aural servers are running on your tailnet right now.";
+  list.innerHTML = r.servers.map((s) => {
+    const b = s.bridge, a = s.aural, on = b && b.url === cur;
+    const tags = [b ? `Spotify → YouTube · ${b.ms} ms` : null, a ? (a.down ? `Aural DSP not running (${a.down})` : `Aural DSP · ${a.ms} ms`) : null].filter(Boolean).join(" · ");
+    return `<div class="srv ${on ? "on" : ""}"><button ${b ? `data-usebridge="${esc(b.url)}"` : "disabled"}><i>${on ? "✓" : s.os === "macOS" ? "▣" : "⌁"}</i><span>${esc(s.name)}${s.self ? " <em>this one</em>" : ""}<small>${esc(s.os ?? "")} · ${esc(tags)}</small></span></button>${a && !a.down ? `<button class="srvaural" data-useaural="${esc(a.url)}">Aural pane</button>` : ""}</div>`;
+  }).join("");
+  list.onclick = async (e) => {
+    const ub = e.target.closest("[data-usebridge]"), ua = e.target.closest("[data-useaural]");
+    if (ua) { buzz(5); close(); return aural().then((p) => { p.open(); p.useServer(ua.dataset.useaural); }); }
+    if (!ub) return; buzz(5); const nb = B.useBridge(ub.dataset.usebridge); close();
+    for (const x of all) if (x.yt && x.ytId) x.audio = nb + "/api/stream?id=" + x.ytId; // matched songs (prefetched next one too) now stream from the new server
+    const nm = await serverName(); toast(`Playing from ${nm ?? new URL(ub.dataset.usebridge).host}`); renderBody(false);
+    const t = byId.get(state.sel); if (!t?.yt) return; // the song playing now moves over, same spot
+    const pos = audio.currentTime || 0, was = !audio.paused; await B.ytAudio(t); audio.src = streamUrl(t); audio.load();
+    audio.addEventListener("loadedmetadata", () => { audio.currentTime = pos; if (was) audio.play().catch(() => {}); }, { once: true });
+  };
+}
 async function forgetMine(B) {
-  for (const k of ["files", "plex", "spotify"]) await B.forget(k);
+  for (const k of ["files", "plex", "spotify", "links"]) await B.forget(k);
   if (state.sel && byId.get(state.sel)?.src === "mine") { audio.pause(); state.sel = null; }
   all = all.filter((t) => t.src !== "mine"); byId = new Map(all.map((t) => [t.id, t])); mine.plists = []; mine.regrant = false;
   A.setTracks(all); $("#count").textContent = all.length.toLocaleString(); toast("Your music is gone from this device"); run({ fly: true });
 }
 const mineHTML = () => {
   if (cast.isTV) return "";
-  const n = mineIds().length, sub = mine.busy ? `Loading ${mine.busy}…` : mine.regrant ? "Tap to allow your music folder again" : n ? "Add more: a folder, Plex or Spotify" : "Your files or VLC folder, Plex or Spotify";
+  const n = mineIds().length, sub = mine.busy ? `Loading ${mine.busy}…` : mine.regrant ? "Tap to allow your music folder again" : n ? "Add more: a Spotify link, a folder or Plex" : "Paste a Spotify link, or your files, VLC folder or Plex";
   return `<section class="mine"><button class="pcta minecta ${mine.busy ? "busy" : ""}" data-mine="${mine.regrant ? "regrant" : "menu"}"><i></i><span><b>${n ? `Your music · ${n.toLocaleString()}` : "Bring your own music"}</b><small>${sub}</small></span></button>
-    ${n ? `<div class="mpls"><button data-mpl="all">All yours<small>${n}</small></button>${mine.plists.map((p) => `<button data-mpl="${esc(p.id)}">${esc(p.name)}<small>${p.ids.length}</small></button>`).join("")}</div>` : ""}</section>`;
+    ${n ? `<div class="mpls">${mineIds().some((id) => byId.get(id)?.yt) ? `<button data-srvs class="srvpill" title="Choose which Aural server plays these">⌁ ${esc(mine.server ?? "Server")}</button>` : ""}<button data-mpl="all">All yours<small>${n}</small></button>${mine.plists.map((p) => `<button data-mpl="${esc(p.id)}" class="${state.plist?.id === "mine:" + p.id ? "on" : ""}">${esc(p.name)}<small>${p.ids.length}</small></button>`).join("")}</div>` : ""}</section>${mineQueueHTML()}`;
+};
+// The playlist of yours that is playing (a pasted Spotify link, say), in its own order: tap a song to play it and
+// the rest of the list stays the queue.
+const mineQueueHTML = () => {
+  const p = state.plist; if (!p?.id.startsWith("mine:")) return "";
+  const ts = p.ids.slice(0, 200).map((id) => byId.get(id)).filter(Boolean);
+  return ts.length ? `<section class="grp mq" data-mlist style="--c:${tone(ts[0])}"><h3><i></i>${esc(p.name)}<small>${p.ids.length} · playing in this order</small></h3>${ts.map((t, i) => rowHTML(t, i)).join("")}</section>` : "";
 };
 function playMine(id) {
   const p = id === "all" ? { id: "all", name: "Your music", ids: mineIds() } : mine.plists.find((x) => x.id === id); if (!p) return;
@@ -812,8 +1015,63 @@ const spotify = { on: false };
 // ccMixter serves mp3s only with its own Referer, so deployed builds stream them through /api/ccm
 // (tools/sound-atlas-api/ccm.js). Catalogue paths are relative to the catalogue.
 const CCM = "https://ccmixter.org/content/";
+// Touch is sound (M1, stage 1). Most songs stream from incompetech.com: its connection is opened at boot. The
+// ccMixter songs go through /api/ccm, whose cold start is ~6 s (0.2 s warm): the first touch on a ccMixter dot
+// wakes it with a 2-byte request, so it is up by the time the finger lifts or the next tap lands. (Warming the
+// song itself would fetch it twice: the proxy is no-store, so the browser can't reuse the bytes.)
+// Other hosts serve plain cacheable files: a muted element starts that song's first bytes at contact, and the
+// real request ~100 ms later is served from the media cache.
+let ccmWarm = 0; const warmEl = new Audio(); warmEl.muted = true; warmEl.preload = "auto";
+function warm(t) {
+  if (!t?.audio || t.id === state.sel || t.provider === "spotify") return;
+  if (t.audio.startsWith(CCM)) { if (proxied && performance.now() - ccmWarm > 240e3) { ccmWarm = performance.now(); fetch(streamUrl(t), { headers: { Range: "bytes=0-1" } }).catch(() => {}); } return; }
+  const u = streamUrl(t); if (warmEl.src !== u) { warmEl.src = u; warmEl.load(); }
+}
+for (const h of ["https://incompetech.com"]) document.head.append(Object.assign(document.createElement("link"), { rel: "preconnect", href: h }));
 const proxied = !/^(localhost|127\.|\[::1\])/.test(location.hostname) && location.protocol === "https:";
-const streamUrl = (t) => (proxied && t.audio.startsWith(CCM) ? "/api/ccm?p=" + encodeURIComponent(t.audio.slice(CCM.length)) : new URL(t.audio, new URL(base, document.baseURI)).href);
+// With Aural on, the page's Web Audio graph needs CORS-readable media, so both hosts stream through it.
+const INC = "https://incompetech.com/music/";
+const streamUrl = (t) => ((proxied || auralOn()) && t.audio.startsWith(CCM) ? "/api/ccm?p=" + encodeURIComponent(t.audio.slice(CCM.length)) : auralOn() && t.audio.startsWith(INC) ? "/api/ccm?u=" + encodeURIComponent(t.audio) : new URL(t.audio, new URL(base, document.baseURI)).href);
+
+// Several things silence the page while it keeps playing (its map, beat and scrubber still follow): casting
+// with the sound elsewhere, and bit-perfect (this computer's own player has the sound). Any one of them mutes it.
+const mutes = new Set();
+const mute = (k, on) => { if (on) mutes.add(k); else mutes.delete(k); audio.muted = mutes.size > 0; };
+// Bit-perfect (native.js): the URL this computer's player can fetch, or null for songs only this browser has.
+// ccMixter needs its Referer, so it goes through the site's proxy, as an absolute URL.
+const nativeUrl = (t) => {
+  if (!t?.audio || t.src === "mine") return null;
+  const u = t.audio.startsWith(CCM) ? new URL("/api/ccm?p=" + encodeURIComponent(t.audio.slice(CCM.length)), location.href) : new URL(t.audio, new URL(base, document.baseURI));
+  return /^https?:$/.test(u.protocol) ? u.href : null;
+};
+let nativeMod = null;
+const bitPerfect = () => (nativeMod ??= import("./native.js").then((m) => { m.attach({ audio, current: () => byId.get(state.sel), url: nativeUrl, mute, toast, onChange: () => auralMod?.onNative?.() }); return m; }));
+const auralServer = () => { try { return !!JSON.parse(localStorage.getItem("sa-aural"))?.server; } catch { return false; } };
+
+// --- Aural (hidden audiophile pane, aural-pane.js) ----------------------------------------------------
+// Type "aural", open #aural, or long-press the logo. Loaded only then, or at boot when it was left on.
+const auralOn = () => { try { return !!JSON.parse(localStorage.getItem("sa-aural"))?.on; } catch { return false; } };
+let auralMod = null;
+const aural = () => import("./aural-pane.js").then((m) => {
+  if (!auralMod) {
+    auralMod = m;
+    m.attach({ audio, A, toast, bitPerfect, track: () => byId.get(state.sel), reroute() {
+      if (audio.crossOrigin === "anonymous") return;
+      const t = byId.get(state.sel), at = audio.currentTime, was = !audio.paused;
+      audio.crossOrigin = "anonymous";
+      if (t?.audio) { audio.src = streamUrl(t); audio.addEventListener("loadedmetadata", () => { audio.currentTime = at; if (was) audio.play().catch(() => {}); }, { once: true }); audio.load(); }
+    } });
+  }
+  return m;
+});
+if (auralOn()) audio.crossOrigin = "anonymous"; // before the first src: the graph can only read CORS media
+const openAural = () => aural().then((m) => (m.isOpen() ? m.close() : m.open()));
+{ let typed = ""; addEventListener("keydown", (e) => { if (e.target.closest?.("input, textarea") || e.key.length !== 1) return; typed = (typed + e.key.toLowerCase()).slice(-5); if (typed === "aural") { typed = ""; openAural(); } }); }
+{ const brand = $(".brand"); let lp = 0, fired = false;
+  brand?.addEventListener("pointerdown", () => { fired = false; lp = setTimeout(() => { fired = true; haptic("tick"); openAural(); }, 650); });
+  for (const ev of ["pointerup", "pointercancel", "pointerleave"]) brand?.addEventListener(ev, () => clearTimeout(lp));
+  brand?.addEventListener("click", (e) => { if (fired) e.preventDefault(); });
+  brand?.addEventListener("contextmenu", (e) => e.preventDefault()); }
 function select(id, { play = false, fly = false, keepScroll = false, from = null, view = null, tuned = false } = {}) {
   const t = byId.get(id); if (!t) return;
   if (!tuned && tune && id !== state.sel) tune = null; // picking a song by hand ends the tune
@@ -826,8 +1084,10 @@ function select(id, { play = false, fly = false, keepScroll = false, from = null
   if (changed && spotify.on && t.provider !== "spotify") { spotify.on = false; byom().then((B) => B.spotifyPause()); }
   if (changed && t.src === "mine" && cast.send.on) { cast.stop(); toast("Your own music plays on this device; the TV has the shared catalogue"); }
   if (changed) { if (t.audio) { audio.src = streamUrl(t); audio.load(); } else { audio.pause(); audio.removeAttribute("src"); audio.load(); } }
+  if (changed && auralMod) auralMod.onTrack(t);
   if (play && t.provider === "spotify") spotifyGo(t);
-  else if (play) audio.play().catch((e) => { if (e.name !== "AbortError") toast("Tap ▶ to play"); });
+  else if (t.yt && !t.audio) { if (changed || play) ytGo(t, play); } // a pasted Spotify link's song: find it on YouTube first
+  else if (play) { if (t.audio) landAt = performance.now(); audio.play().catch((e) => { if (e.name === "NotAllowedError") toast("Tap ▶ to play"); }); } // a failed stream says so itself (error), don't overwrite it
   if (changed) {
     nbrs = soundReady() ? neighbours(t, all, 8) : [];
     const top = nbrs[0]?.score || 1;
@@ -839,7 +1099,20 @@ function select(id, { play = false, fly = false, keepScroll = false, from = null
   renderPlayer(); saveHash();
   if (!wide() && sh.target === "peek" && !play) sheetTo("half");
 }
-function togglePlay() { if (!state.sel) { const first = result.hits[0]?.t; return first && select(first.id, { play: true, fly: true }); } const cur = byId.get(state.sel); if (cur?.provider === "spotify") return spotify.on ? (spotify.on = false, byom().then((B) => B.spotifyPause()), renderPlayer()) : spotifyGo(cur); audio.paused ? audio.play().catch(() => {}) : audio.pause(); }
+let landAt = 0; // a play you asked for: its pulse waits for the first sound
+// Songs from a pasted Spotify link: matched on YouTube at first play (byom.js ytAudio), streamed through the bridge.
+// The next song in the queue is matched meanwhile, so it starts at once.
+async function ytGo(t, play) {
+  const B = await byom(); let slow = setTimeout(() => toast(`Finding “${t.title}” on YouTube…`), 400);
+  try { await B.ytAudio(t); } catch (e) { clearTimeout(slow); if (state.sel === t.id) toast(e.message); return; }
+  clearTimeout(slow);
+  if (state.sel !== t.id) return; // skipped meanwhile
+  audio.src = streamUrl(t); audio.load();
+  if (play) { landAt = performance.now(); audio.play().catch((e) => { if (e.name === "NotAllowedError") toast("Tap ▶ to play"); }); }
+  renderPlayer();
+  const L = state.plist?.ids, nx = L && byId.get(L[(L.indexOf(t.id) + 1) % L.length]); if (nx?.yt) B.ytAudio(nx).catch(() => {});
+}
+function togglePlay() { if (!state.sel) { const first = result.hits[0]?.t; return first && select(first.id, { play: true, fly: true }); } const cur = byId.get(state.sel); if (cur?.provider === "spotify") return spotify.on ? (spotify.on = false, byom().then((B) => B.spotifyPause()), renderPlayer()) : spotifyGo(cur); if (cur?.yt && !cur.audio) return ytGo(cur, true); if (audio.paused) { landAt = performance.now(); audio.play().catch(() => {}); } else audio.pause(); }
 function step(d) {
   if (state.radio && d > 0) { // radio only goes forward; back walks what it already played
     const t = social.radioNext({ kind: state.radio, cur: byId.get(state.sel), all: search(all, { feels: state.feels, bands: state.bands, cc0: state.cc0 }).hits.map((h) => h.t), byId, playedIds, neighbours });
@@ -853,12 +1126,15 @@ const radioTrail = [];
 function stepList(d) { const list = state.queue === "similar" && simSeed ? [simSeed, ...sim.map((n) => n.t.id)] : result.hits.map((h) => h.t.id), i = list.indexOf(state.sel); const n = list[(i + d + list.length) % list.length]; if (n) select(n, { play: true, fly: true, keepScroll: true }); }
 function renderPlayer() {
   const t = state.sel && byId.get(state.sel), p = $("#player");
-  p.style.setProperty("--c", t ? tone(t) : "#5fd3dc"); $("#views").style.setProperty("--c", t ? tone(t) : "#5fd3dc");
+  const c = t ? tone(t) : "#5fd3dc"; if (c !== renderPlayer.c) { renderPlayer.c = c; p.style.setProperty("--c", c); $("#views").style.setProperty("--c", c); } // inherited: an unchanged rewrite still restyled every row
   const pt = $("#pt"), fresh = (t?.id ?? null) !== renderPlayer.id; renderPlayer.id = t?.id ?? null;
   if (fresh) nowPlaying(t);
   if (fresh && !reduced && !pt.classList.contains("sw-l") && !pt.classList.contains("sw-r")) { pt.classList.remove("in"); void pt.offsetWidth; pt.classList.add("in"); }
-  pt.innerHTML = t ? `<b>${esc(t.title)}</b><small>${bpmOf(t) ? `${bpmOf(t)} bpm · ` : ""}${t.f?.camelot ? `${t.f.camelot} · ` : ""}${esc(t.author)}</small>` : `<b>Tap a dot</b><small>to hear it</small>`; // the header already names the app and the count; #pt is ~80 px wide at 360
-  $("#pp").innerHTML = audio.paused ? ICON.play : ICON.pause;
+  pt.innerHTML = t ? `<b>${esc(t.title)}</b><small>${bpmOf(t) ? `${bpmOf(t)} bpm · ` : ""}${t.f?.camelot ? `${t.f.camelot} · ` : ""}${esc(t.author)}</small>` : (state.mapFeel && lit ? `<b>${lit.toLocaleString()} ${esc(feelById[state.mapFeel]?.name ?? "")}</b><small>tap a dot</small>` : `<b>Tap a dot</b><small>to hear it</small>`); // the header already names the app and the count; #pt is ~80 px wide at 360
+  // The comfortable player's detail line (hidden at peek): what kind of song this is and whether you may use it.
+  const F = t && feelById[t.feel], sty = t && styleName(t.family, t.style);
+  $("#pm").innerHTML = t ? [F && `<span class="f"><i></i>${esc(F.name)}</span>`, sty && `<span>${esc(sty)}</span>`, t.dur && `<span>${mmss(t.dur)}</span>`, t.license && `<span class="cc">${esc(t.license)}</span>`].filter(Boolean).join("") : `<span>Drag the map to wander · search a vibe</span>`;
+  const pp = $("#pp"); pp.innerHTML = audio.paused ? ICON.play : ICON.pause; pp.setAttribute("aria-label", audio.paused ? "Play" : "Pause"); // screen readers hear what a tap will do (#83)
   $("#ph").classList.toggle("on", !!t && state.picks.has(t.id));
   const lk = t && social.room.likes[t.id]; $("#ph").dataset.n = lk ? social.compact(lk) : "";
   const here = t && social.room.now.find(([id]) => id === t.id)?.[1]; // people (you included) on this track right now
@@ -866,7 +1142,7 @@ function renderPlayer() {
   $("#pr").classList.toggle("on", !!state.radio); $("#pr").title = state.radio ? `${state.radio === "ear" ? "By-ear" : "Crowd"} radio on` : "Radio";
 }
 const bar = $("#bar"), thumb = $("#thumb"), tc = $("#tc"); let scrubK = null; // while scrubbing, the finger (not the audio) places the thumb
-const playState = () => { const t = state.sel && byId.get(state.sel); return t ? { id: t.id, paused: audio.paused, beat: () => beatAt(audio.currentTime, t), progress: () => (audio.duration ? audio.currentTime / audio.duration : 0) } : null; };
+const playState = () => { const t = state.sel && byId.get(state.sel); return t ? { id: t.id, paused: audio.paused || wait, loading: wait && !audio.paused, beat: () => beatAt(audio.currentTime, t), progress: () => (audio.duration ? audio.currentTime / audio.duration : 0) } : null; };
 // The page plays along: the player button, brand mark and the playing group's legend/header dots
 // swell on accented beats; the row's three bars read kick, off-beat and bar accent. Only the
 // `scale` property is written (compositor-only, and it composes with CSS transform animations).
@@ -889,16 +1165,51 @@ function tick() {
   const d = audio.duration, c = scrubK != null && d ? scrubK * d : audio.currentTime;
   const k = d ? c / d : 0; bar.style.transform = `scaleX(${k})`; thumb.style.transform = `translate3d(${(k * 100).toFixed(2)}%, 0, 0)`; // compositor-only
   const label = `${mmss(c)} / ${mmss(d)}`; if (label !== tc.textContent) tc.textContent = label; // text changes re-layout: once a second, not per frame
-  if (!audio.paused) { beatFrame(); requestAnimationFrame(tick); }
+  if (!audio.paused) { if (!wait) beatFrame(); requestAnimationFrame(tick); }
 }
-const syncPlay = () => { A.setPlaying(playState()); renderPlayer(); if (audio.paused) restPulse(); const r = body.querySelector(".trk.sel"); if (r) { const t = byId.get(state.sel); r.classList.toggle("playing", !audio.paused); r.querySelector(".pl").innerHTML = !audio.paused ? `<span class="eq"><i></i><i></i><i></i></span>` : ICON.play; r.style.setProperty("--beat", (60 / (t?.bpm || 100)).toFixed(3) + "s"); } tick(); };
-audio.addEventListener("play", () => { if (state.sel) { playedIds.add(state.sel); social.played(state.sel); if (state.recent[0] !== state.sel) { state.recent = browse.remember(state.recent, state.sel); localStorage.setItem("sa-recent", JSON.stringify(state.recent)); } } social.pulse(); });
+const syncPlay = () => { A.setPlaying(playState()); renderPlayer(); $("#pp").classList.toggle("wait", wait && !audio.paused); if (audio.paused || wait) restPulse(); const r = body.querySelector(".trk.sel"); if (r) { const t = byId.get(state.sel); const on = !audio.paused && !wait; r.classList.toggle("playing", on); r.classList.toggle("wait", wait && !audio.paused); r.querySelector(".pl").innerHTML = on ? `<span class="eq"><i></i><i></i><i></i></span>` : wait && !audio.paused ? `<span class="ld"></span>` : ICON.play; r.style.setProperty("--beat", (60 / (t?.bpm || 100)).toFixed(3) + "s"); } tick(); };
+const meter = social.streamMeter(social.streamed), metered = () => state.sel && meter.time(state.sel, audio.currentTime, audio.duration, !audio.paused);
+audio.addEventListener("timeupdate", metered); audio.addEventListener("pause", metered);
+audio.addEventListener("play", () => { if (state.sel) { playedIds.add(state.sel); meter.time(state.sel, audio.currentTime, audio.duration, true); if (state.recent[0] !== state.sel) { state.recent = browse.remember(state.recent, state.sel); localStorage.setItem("sa-recent", JSON.stringify(state.recent)); } } social.pulse(); });
 audio.addEventListener("pause", () => social.pulse());
 audio.addEventListener("play", syncPlay); audio.addEventListener("pause", syncPlay); audio.addEventListener("loadedmetadata", tick);
-audio.addEventListener("ended", () => partyEnded(() => step(1))); // in a room, whoever set the song picks the next
+audio.addEventListener("ended", () => { metered(); meter.reset(); partyEnded(() => step(1)); }); // a replay counts as a new stream; in a room, whoever set the song picks the next
 for (const k of ["play", "pause", "seeked", "loadstart"]) audio.addEventListener(k, () => heard(k)); // what you do leads the room
-audio.addEventListener("error", () => { if (audio.src && state.sel) toast("This one won't stream here; open its source ↗"); });
-$("#pp").onclick = (e) => { e.stopPropagation(); buzz(5); togglePlay(); };
+// Radio and playlists keep going past a song whose host won't stream (#83: radio stalled on a dead track); a song you
+// tapped stays put so you can open its source. Capped, so a whole dead host can't spin through the catalogue.
+let deadRun = 0;
+audio.addEventListener("error", () => {
+  wait = false; landAt = 0; if (!audio.getAttribute("src") || !state.sel) return; haptic("error");
+  if ((state.radio || state.plist) && ++deadRun <= 5) { toast("Skipped one that won't stream here", 2500); return step(1); }
+  toast("This one won't stream here; open its source ↗", 4000); syncPlay();
+});
+audio.addEventListener("playing", () => { deadRun = 0; });
+// Between asking and hearing, the song is loading, not playing: the dot's ring draws in, the row and button wait.
+let wait = false;
+audio.addEventListener("play", () => { wait = audio.readyState < 3; if (wait) syncPlay(); });
+audio.addEventListener("waiting", () => { if (!audio.paused) { wait = true; syncPlay(); } });
+audio.addEventListener("playing", () => { wait = false; if (landAt) { haptic("land"); landAt = 0; } syncPlay(); });
+audio.addEventListener("pause", () => { wait = false; landAt = 0; });
+
+// --- score to picture (M8): your video plays muted under the map while you audition songs against it -----
+// A local file (object URL; never uploaded). Each new song restarts it from frame 0 as its sound arrives, so
+// every audition is the same cut; pausing the song holds the picture. It fills the map's room and follows
+// the sheet. Open it from a track card, or drop a video file anywhere.
+function placeVid() { const r = A.region; Object.assign(vid.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` }); }
+function vidOn(file) {
+  if (!file?.type?.startsWith("video/")) return toast("That isn't a video file");
+  if (vid) URL.revokeObjectURL(vid.src); else { vid = Object.assign(document.createElement("video"), { id: "sv", muted: true, playsInline: true, loop: true, preload: "auto" }); $("#atlas").before(vid); }
+  vid.src = URL.createObjectURL(file); vidSong = null; placeVid(); A.setBackdrop(true); haptic("keep");
+  if (!audio.paused) { vidSong = state.sel; vid.play().catch(() => {}); }
+  toast(`${file.name} plays under the map · each song starts it over`); renderBody(false);
+}
+function vidOff() { URL.revokeObjectURL(vid.src); vid.remove(); vid = null; A.setBackdrop(false); haptic("release"); renderBody(false); }
+function pickVid() { const f = Object.assign(document.createElement("input"), { type: "file", accept: "video/*" }); f.onchange = () => vidOn(f.files[0]); f.click(); }
+audio.addEventListener("playing", () => { if (!vid) return; if (vidSong !== state.sel) { vidSong = state.sel; vid.currentTime = 0; } vid.play().catch(() => {}); });
+audio.addEventListener("pause", () => vid?.pause());
+addEventListener("dragover", (e) => { if ([...(e.dataTransfer?.items ?? [])].some((i) => i.type.startsWith("video/"))) e.preventDefault(); });
+addEventListener("drop", (e) => { const f = [...(e.dataTransfer?.files ?? [])].find((x) => x.type.startsWith("video/")); if (f) { e.preventDefault(); vidOn(f); } });
+$("#pp").onclick = (e) => { e.stopPropagation(); if (!audio.paused) haptic("touch"); togglePlay(); }; // play lands on the sound; pause is a touch
 $("#pn").onclick = (e) => { e.stopPropagation(); step(1); };
 $("#pv").onclick = (e) => { e.stopPropagation(); step(-1); };
 $("#ph").onclick = (e) => { e.stopPropagation(); if (state.sel) pick(state.sel); };
@@ -938,7 +1249,7 @@ addEventListener("keydown", (e) => {
   if (e.key === "ArrowUp" || e.key === "k") step(-1);
   if (e.key === "ArrowRight" && audio.duration) audio.currentTime = Math.min(audio.duration, audio.currentTime + 5);
   if (e.key === "ArrowLeft") audio.currentTime = Math.max(0, audio.currentTime - 5);
-  if (e.key === "Escape") { A.focus("root"); }
+  if (e.key === "Escape") { A.focus("root"); showNode(null); }
 });
 
 // --- url state & sharing ------------------------------------------------------------------------
@@ -989,7 +1300,7 @@ function readHash() {
   if (browse.MODES.some(([id]) => id === h.get("br"))) state.browse = h.get("br");
   if (/^(a|al|g):/.test(h.get("bo") ?? "")) state.open = h.get("bo");
   const shared = (h.get("p") ?? "").split(",").filter((id) => byId.has(id));
-  if (shared.length) { shared.forEach((id) => state.picks.add(id)); toast(`${shared.length} shared picks · tap ♥ Liked to see them`); } // the full atlas still loads
+  if (shared.length) { shared.forEach((id) => state.picks.add(id)); toast(`${shared.length} shared pick${shared.length === 1 ? "" : "s"} · tap ♥ Liked to see them`); } // the full atlas still loads
   pendingPlist = h.get("pl"); pendingRoom = h.get("room");
   const p = readPath(location.pathname); // a pretty link names the song, room or playlist in its path
   if (p?.kind === "room") pendingRoom = p.k;
@@ -1088,14 +1399,18 @@ async function copy(text) {
 }
 
 // --- boot ---------------------------------------------------------------------------------------
-{ const ro = new ResizeObserver(() => { measure(); if (!wide() && !sh.drag) sheetTo(sh.target); atlasRefit(); }); ro.observe($(".top")); ro.observe($(".dock")); ro.observe(rail); } // fonts load, lens row fills in
+{ const ro = new ResizeObserver(() => { measure(); if (!wide() && !sh.drag) sheetTo(sh.target); atlasRefit(); }); ro.observe($(".top")); ro.observe($(".dock")); ro.observe(rail); }  // fonts load, lens row fills in
+// The player changes height with its density step: re-measure so peek still ends at the view switch. Only the
+// sheet re-aims; the map stays put (a title wrapping to two lines must not move the camera).
+new ResizeObserver(() => fitSubs()).observe(body);
+new ResizeObserver(() => { measure(); if (!wide() && !sh.drag && !sh.raf) sh.raf = requestAnimationFrame(sheetStep); }).observe($("#player"));
 addEventListener("resize", () => { measure(); if (!wide()) { sh.y = snaps()[sh.target]; setSheetY(sh.y); } else { sheet.style.transform = rail.style.transform = ""; } atlasRefit(); });
 // Phones get the whole screen: browsers only grant fullscreen inside a user gesture, so a tap
 // anywhere asks for it. Skipped when installed (the manifest already launches fullscreen). Leaving it
 // (back gesture / swipe) is respected on the spot; the hint comes back with the next touch, so the tap
 // after that restores fullscreen. "Never mind" turns it off on this device. The hint's text lets taps through.
 if (!cast.isTV && matchMedia("(pointer: coarse)").matches && !matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches && document.documentElement.requestFullscreen) {
-  const off = () => localStorage.getItem("sa-fs") === "no";
+  const off = () => localStorage.getItem("sa-fs") === "no", FSH_MS = 3500;
   const fsHint = (delay, armNow) => {
     if (off() || document.fullscreenElement || $(".fsh")) return;
     const hint = document.createElement("div"); hint.className = "fsh";
@@ -1107,6 +1422,10 @@ if (!cast.isTV && matchMedia("(pointer: coarse)").matches && !matchMedia("(displ
     setTimeout(() => {
       if (!hint.isConnected) return; const a = $(".top").getBoundingClientRect().bottom, z = rail.getBoundingClientRect().top;
       hint.style.top = `${Math.round((a + z) / 2 - hint.offsetHeight / 2)}px`; hint.classList.add("on"); if (!armNow) arm();
+      // It fades by itself: a scroll (pointercancel) or a tap inside the YouTube iframe never reaches us, so
+      // waiting for a tap could leave it up for good. The next tap still goes fullscreen.
+      // Removed (not just faded) so it can come back after leaving fullscreen; the tap listener stays armed.
+      setTimeout(() => { hint.classList.remove("on"); setTimeout(() => hint.remove(), 400); }, FSH_MS);
     }, delay);
     const arm = () => { addEventListener("click", go, true); addEventListener("pointerup", go, true); }; // a drag on the atlas never makes a click
     if (armNow) arm();
@@ -1118,16 +1437,21 @@ if (!cast.isTV && matchMedia("(pointer: coarse)").matches && !matchMedia("(displ
 }
 
 // --- casting: phone -> TV (cast.js) ---------------------------------------------------------------
+const castNote = () => ({ ready: "Picks a Cast screen", none: "Cast isn't available in this browser" })[cast.castSDKState()] ?? (window.chrome ? "Loading Cast…" : "Needs Chrome");
 function castMenu() {
-  if (cast.send.on) return cast.stop();
+  if (cast.send.on) return soundMenu();
   const m = document.createElement("div"); m.className = "castmenu"; const tv = cast.savedTV();
   m.innerHTML = `<div class="cm"><b>Play on a TV</b>
     <button data-c="samsung"><i>▣</i><span>${esc(tv?.name ?? "Samsung TV")}<small>${tv ? "Smart View · paired" : "Smart View · pair once"}</small></span></button>
-    <button data-c="google" ${cast.castSDKReady() ? "" : "disabled"}><i>⌁</i><span>Chromecast · Google TV<small>${cast.castSDKReady() ? "Picks a Cast screen" : window.chrome ? "Loading Cast…" : "Needs Chrome"}</small></span></button>
+    <button data-c="google" ${cast.castSDKReady() ? "" : "disabled"}><i>⌁</i><span>Chromecast · Google TV<small>${castNote()}</small></span></button>
     ${airplay.can ? `<button data-c="airplay" ${airplay.avail ? "" : "disabled"}><i>◭</i><span>Apple TV · AirPlay<small>${airplay.on ? "Playing over AirPlay · pick again to switch" : airplay.avail ? "Picks an AirPlay TV or speaker" : "No AirPlay screen found"}</small></span></button>` : ""}
     ${tv ? `<button data-c="forget" class="ghost">Forget ${esc(tv.name ?? "this TV")}</button>` : ""}</div>`;
   document.body.append(m); requestAnimationFrame(() => m.classList.add("on"));
-  const close = () => { m.classList.remove("on"); setTimeout(() => m.remove(), 250); };
+  const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } }; // Escape closes the menu, not the map too (#83)
+  const close = () => { removeEventListener("keydown", onKey, true); m.classList.remove("on"); setTimeout(() => m.remove(), 250); };
+  addEventListener("keydown", onKey, true);
+  // Still loading: settle the Chromecast row in place when the SDK answers, so it never reads "Loading…" forever (#83).
+  if (window.chrome && !cast.castSDKReady()) cast.loadCastSDK().then(() => { const g = m.isConnected && m.querySelector('[data-c="google"]'); if (!g) return; g.disabled = !cast.castSDKReady(); g.querySelector("small").textContent = castNote(); });
   m.onclick = (e) => {
     const b = e.target.closest("button"); if (!b && e.target !== m) return; close(); if (!b) return; buzz(5);
     if (b.dataset.c === "samsung") cast.castSamsung(); // Smart View: the Sound Atlas TV app
@@ -1135,6 +1459,41 @@ function castMenu() {
     if (b.dataset.c === "airplay") airplayPick(); // also inside the tap: Safari only opens its picker on a gesture
     if (b.dataset.c === "forget") { cast.forgetTV(); toast("TV forgotten"); }
   };
+}
+// While casting the Cast button picks where the sound plays; the TV keeps the picture either way.
+function soundMenu() {
+  const s = cast.send.sound, here = matchMedia("(pointer: coarse)").matches ? "this phone" : "this computer";
+  const opt = (k, icon, title, sub) => `<button data-s="${k}" class="${s === k ? "cur" : ""}" aria-pressed="${s === k}"><i>${icon}</i><span>${title}<small>${sub}</small></span></button>`;
+  const m = document.createElement("div"); m.className = "castmenu"; m.innerHTML = `<div class="cm"><b>Casting to ${esc(cast.send.name)}</b>
+    ${opt("tv", "▣", `Sound on ${esc(cast.send.name)}`, "The TV plays the picture and the sound")}
+    ${opt("here", "◖", `Sound on ${here}`, "Headphones or speakers here · the TV shows the map, muted")}
+    ${opt("away", "↗", "Sound on another device", s === "away" ? "Waiting for it · tap to show the link again" : "Open a link there, like a laptop with headphones")}
+    <button data-c="stop" class="ghost">Stop casting</button></div>`;
+  document.body.append(m); requestAnimationFrame(() => m.classList.add("on"));
+  const close = () => { m.classList.remove("on"); setTimeout(() => m.remove(), 250); };
+  m.onclick = (e) => {
+    const b = e.target.closest("button"); if (!b && e.target !== m) return; close(); if (!b) return; buzz(5);
+    if (b.dataset.c === "stop") return cast.stop();
+    if (b.dataset.s === "here" && audio.paused && state.sel) audio.play().catch(() => {}); // inside the tap: unlocks audio here
+    cast.setSound(b.dataset.s);
+    if (b.dataset.s === "away") listenLink();
+  };
+}
+function listenLink() {
+  const url = (share?.base ?? location.origin + location.pathname) + cast.joinHash();
+  const m = sheetUI("join", `
+    <div class="sht">Listen on another device</div>
+    <div class="lqr">${qr(url)}</div>
+    <p class="shs">Open this on the device you'll listen on. It plays the sound and keeps ${esc(cast.send.name)}'s map in step; this phone stays the remote.</p>
+    <div class="sha"><button data-a="send" class="go">Send the link</button><button data-a="no" class="ghost">Done</button></div>`);
+  m.onclick = (e) => { const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return; buzz(5); if (a === "send") sendLink(url, "Listen to Sound Atlas", "Listen link"); else m.close(); };
+}
+function castJoinPrompt(j) {
+  const m = sheetUI("join", `
+    <div class="sht">Listen here</div>
+    <p class="shs">${esc(j.name)} is showing Sound Atlas. Play its sound on this device; the TV keeps the picture, muted, and your phone stays the remote.</p>
+    <div class="sha"><button data-a="join" class="go">Play the sound here</button><button data-a="no" class="ghost">Not now</button></div>`);
+  m.onclick = (e) => { const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return; buzz(5); m.close(); if (a === "join") cast.join(j); };
 }
 // Apple TV (and any AirPlay 2 TV or speaker, the QN85B included): Safari and iOS browsers route this page's
 // audio there with their own picker; Now Playing (Media Session) puts the song and artwork on the TV screen.
@@ -1170,8 +1529,9 @@ function castFollow(tv, tage) { // the TV moved on by itself: the phone (muted) 
   if (tv.playing && audio.paused) audio.play().catch(() => {}); else if (!tv.playing && !audio.paused) audio.pause();
 }
 function tvApply(cmd, cage) { // the phone said play this, here
+  audio.muted = !!cmd.mute; // the sound is on another device: keep playing silently so the map stays on its beat
   if (cmd.t && cmd.t !== state.sel && byId.has(cmd.t)) select(cmd.t, { fly: true, view: "track" });
-  const pos = (cmd.pos ?? 0) + (cmd.playing ? cage / 1000 : 0), go = () => { if (isFinite(pos) && Math.abs(audio.currentTime - pos) > 1.5) audio.currentTime = pos; };
+  const pos = (cmd.pos ?? 0) + (cmd.playing ? cage / 1000 : 0), go = () => { if (isFinite(pos) && Math.abs(audio.currentTime - pos) > (cmd.mute ? 0.3 : 1.5)) audio.currentTime = pos; }; // muted, a seek is inaudible: hold it tight
   if (audio.readyState >= 1) go(); else audio.addEventListener("loadedmetadata", go, { once: true });
   if (cmd.playing) audio.play().catch((e) => { if (e.name !== "AbortError") toast("The TV blocked autoplay · press OK on the remote"); }); else audio.pause();
 }
@@ -1206,10 +1566,12 @@ function tvBadge(st) { // unpaired: say how to cast here; QR = pairing link for 
 if (cast.isTV) document.documentElement.classList.add("tv", "tv-" + cast.tvKind);
 
 (async function boot() {
+  const castJoin = cast.isTV ? null : cast.pendingJoin(); // read before saveHash rewrites the hash
   measure(); sheetPointer();
   sh.y = innerHeight; sheetTo("peek");
   const cat = await loadCatalog(base).catch((e) => { body.innerHTML = `<div class="empty">Could not load the catalogue (${esc(e.message)}).</div>`; throw e; });
   share = await fetch(base + "share.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (share?.bridge) byom().then((B) => B.setDeployBridge(share.bridge)); // the deploy's Spotify → YouTube bridge
   all = cat.tracks; byId = new Map(all.map((t) => [t.id, t])); slugs = slugIndex(all);
   await loadSound(base, all); // optional: measured tempo/key/texture + CLAP neighbours
   loadLayers(base).then(() => { if (state.view === "track" && state.sel) renderBody(false); A.kick(); }); // optional: stems
@@ -1223,15 +1585,23 @@ if (cast.isTV) document.documentElement.classList.add("tv", "tv-" + cast.tvKind)
   if (state.q) warmModel(); else if (!cast.isTV && !matchMedia("(pointer: coarse)").matches) setTimeout(warmModel, 2500); // TVs never search: no model on a 2 GB set; // phones load the model on first search focus
   renderPlayer();
   if (cast.isTV) { if (state.view === "library") setView("track", false); cast.receive({ sid: social.sid, audio, current: () => state.sel, apply: tvApply, next: () => step(1), onStatus: tvBadge }); }
-  else cast.attach({ sid: social.sid, audio, current: () => state.sel, follow: castFollow, toast, haptic, onChange: () => { $("#pc").classList.toggle("on", cast.send.on); $("#pc").title = cast.send.on ? `Casting to ${cast.send.name} · tap to stop` : "Play on a TV"; } });
+  if (!cast.isTV && auralServer()) bitPerfect(); // aural-local set up: follow the system's bit-perfect choice from the start
+  if (!cast.isTV) { cast.attach({ sid: social.sid, audio, mute, current: () => state.sel, follow: castFollow, toast, haptic, onChange: () => { $("#pc").classList.toggle("on", cast.send.on); $("#pc").title = cast.send.on ? `Casting to ${cast.send.name} · sound ${cast.send.sound === "tv" ? "on the TV" : cast.send.sound === "here" ? "here" : "on another device"}` : "Play on a TV"; } }); if (castJoin) castJoinPrompt(castJoin); }
   if (!cast.isTV && pendingRoom && /^[a-z0-9]{6}$/i.test(pendingRoom)) joinPrompt(pendingRoom.toLowerCase()); // a TV's #room= is its cast room, not a Listen together invite
   social.join(() => ({ track: state.sel, playing: !audio.paused })).then(async () => {
+    const back = await social.syncLikes(new Set(JSON.parse(localStorage.getItem("sa-picks") || "[]"))); // this browser's hearts, not shared-link picks
+    if (back.length) { back.forEach((id) => state.picks.add(id)); localStorage.setItem("sa-picks", JSON.stringify([...state.picks])); renderChips(); }
     renderBody(false);
     if (pendingPlist) { await social.loadPlaylists(); if (social.room.playlists.some((p) => p.id === pendingPlist)) { setView("community"); const p = social.room.playlists.find((x) => x.id === pendingPlist); state.plist = { id: p.id, name: p.name, ids: p.tracks.filter((x) => byId.has(x)) }; toast(`“${p.name}” · tap ▶ to play`); renderBody(false); } }
   });
   if (!cast.isTV) byom().then(async (B) => {
-    const s = await B.sources(); if (!(s.dir || s.files || s.plex || s.spotify)) return;
+    const s = await B.sources(); if (!(s.dir || s.files || s.plex || s.spotify || s.links)) return;
     const r = await B.restore(); mine.regrant = r.needsFolder; addMine(r, mine.spotifyNew ? "Spotify" : null); r.errors.forEach((m) => toast(m));
+    if (s.links) serverName().then(() => renderBody(false)); // names the server pill
   }).catch((e) => toast("Your music: " + e.message));
-  window.__sa = { party, mine, addMine, slugs: () => slugs, social, startRadio, playPlaylist, A, state, get all() { return all; }, get result() { return result; }, audio, mixer, modelReady, sheetTo, select, run, setView };
+  // #aural opens the pane; #aural=<https://pc.tailnet.ts.net:4317> (the computer's phone code) also points it at that server.
+  const auralHash = () => { const m = /^#aural(?:=(.+))?$/.exec(location.hash); if (!m) return;
+    aural().then((p) => { p.open(); if (m[1]) { p.useServer(decodeURIComponent(m[1])); history.replaceState(null, "", "#aural"); } }); };
+  if (auralOn()) aural(); auralHash(); addEventListener("hashchange", auralHash);
+  window.__sa = { aural, party, mine, addMine, slugs: () => slugs, social, startRadio, playPlaylist, A, state, get all() { return all; }, get result() { return result; }, audio, mixer, modelReady, sheetTo, select, run, setView };
 })();
