@@ -49,7 +49,7 @@ for (const kind of ["mac", "linux"]) {
       if (req.method === "OPTIONS") { res.writeHead(204, h); return res.end(); }
       const p = new URL(req.url, "http://x").pathname;
       res.writeHead(200, h);
-      res.end(JSON.stringify(p === "/health" ? { ok: true, name: "aural-local", caps: { os: "linux", pipewire: true, dotfiles: "/home/x/workspace/.files" } } : { sinks: [{ name: "effect_input.headphone_dsp", desc: "Headphone DSP", default: true }], scapes: ["clean", "speakers", "room"], camilla: false, evolve: null, active: null }));
+      res.end(JSON.stringify(p === "/health" ? { ok: true, name: "aural-local", caps: { os: "linux", pipewire: true, dotfiles: "~/workspace/.files" } } : { sinks: [{ name: "effect_input.headphone_dsp", desc: "Headphone DSP", default: true }], scapes: ["clean", "speakers", "room"], camilla: false, evolve: null, active: null }));
     }).listen(4317, "127.0.0.1");
     await page.waitForFunction(() => /Connected/.test(document.querySelector("aside.aural .pane")?.textContent ?? ""), null, { timeout: 15000 });
     assert.ok(await page.locator('aside.aural [data-sink="effect_input.headphone_dsp"]').count(), "connected: the computer's outputs are listed");

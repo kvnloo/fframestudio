@@ -40,11 +40,11 @@ place() { # place <src> <dst> [copy]
   local src="$1" dst="$2" mode="${3:-auto}"
   run mkdir -p "$(dirname "$dst")"
   if [ -e "$dst" ] && [ ! -L "$dst" ]; then run mv "$dst" "$dst.bak-aural-$STAMP"; warn "kept your old $(basename "$dst") as $(basename "$dst").bak-aural-$STAMP"; fi
-  if [ "$mode" = auto ] && { [ "$DOT" = "/home/kvn/workspace/.files" ] || ! grep -q '/home/kvn/workspace/.files' "$src" 2>/dev/null; }; then
+  if [ "$mode" = auto ] && { [ "$DOT" = "$DOT_ORIGIN" ] || ! grep -q "$DOT_ORIGIN" "$src" 2>/dev/null; }; then
     run ln -sfn "$src" "$dst"
   else
     run rm -f "$dst"
-    if [ "$DRY" = 1 ]; then printf '  + sed (dotfiles path -> %s) %s > %s\n' "$DOT" "$src" "$dst"; else sed "s|/home/kvn/workspace/.files|$DOT|g" "$src" > "$dst"; [ -x "$src" ] && chmod +x "$dst"; fi
+    if [ "$DRY" = 1 ]; then printf '  + sed (dotfiles path -> %s) %s > %s\n' "$DOT" "$src" "$dst"; else sed "s|$DOT_ORIGIN|$DOT|g" "$src" > "$dst"; [ -x "$src" ] && chmod +x "$dst"; fi
   fi
   ok "$dst"
 }
