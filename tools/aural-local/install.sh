@@ -34,17 +34,26 @@ die()  { printf '\033[31mxx\033[0m %s\n' "$*" >&2; exit 1; }
 run()  { if [ "$DRY" = 1 ]; then printf '  + %s\n' "$*"; else "$@"; fi; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
+# The absolute .files checkout path a dotfiles source was written against, e.g. its author's; empty when it names none.
+dot_origin() {
+  grep -o -m1 -E '(^|[^[:alnum:]._/$}~-])/[[:alnum:]._-]+(/[[:alnum:]._-]+)*/\.files([^[:alnum:]._-]|$)' "$1" 2>/dev/null |
+    head -1 | sed -E 's|^[^/]*||; s|/\.files.*$|/.files|' || true
+}
+
 # Put a file in place: a symlink when the target can use the dotfiles path as written, else a copy with the
-# author's absolute dotfiles path rewritten to this checkout. Any real file already there is kept as .bak-aural-*.
+# absolute dotfiles path it names rewritten to this checkout. Any real file already there is kept as .bak-aural-*.
 place() { # place <src> <dst> [copy]
-  local src="$1" dst="$2" mode="${3:-auto}"
+  local src="$1" dst="$2" mode="${3:-auto}" origin
+  origin="$(dot_origin "$src")"
   run mkdir -p "$(dirname "$dst")"
   if [ -e "$dst" ] && [ ! -L "$dst" ]; then run mv "$dst" "$dst.bak-aural-$STAMP"; warn "kept your old $(basename "$dst") as $(basename "$dst").bak-aural-$STAMP"; fi
-  if [ "$mode" = auto ] && { [ "$DOT" = "/home/kvn/workspace/.files" ] || ! grep -q '/home/kvn/workspace/.files' "$src" 2>/dev/null; }; then
+  if [ "$mode" = auto ] && { [ -z "$origin" ] || [ "$origin" = "$DOT" ]; }; then
     run ln -sfn "$src" "$dst"
   else
     run rm -f "$dst"
-    if [ "$DRY" = 1 ]; then printf '  + sed (dotfiles path -> %s) %s > %s\n' "$DOT" "$src" "$dst"; else sed "s|/home/kvn/workspace/.files|$DOT|g" "$src" > "$dst"; [ -x "$src" ] && chmod +x "$dst"; fi
+    if [ "$DRY" = 1 ]; then printf '  + sed (dotfiles path -> %s) %s > %s\n' "$DOT" "$src" "$dst"
+    elif [ -n "$origin" ]; then sed "s|${origin//./\\.}|$DOT|g" "$src" > "$dst"; [ -x "$src" ] && chmod +x "$dst"
+    else cp -p "$src" "$dst"; fi
   fi
   ok "$dst"
 }
