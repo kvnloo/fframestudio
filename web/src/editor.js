@@ -6,7 +6,7 @@ import { setThemeSettings, themeInfo, onTheme, shotColorSlot } from './system-th
 import { StudioView, colourSlot, clipKind, timecode, advanceFrame } from './studio.js';
 import { PosterDecoder } from './poster-decoder.js';
 import { proceduralShot, proceduralSource, cameraOverrides, bindCameraOverrides } from './procedural.js';
-import { request, mediaURL, isLocal, isCopy, saveCopy, exportProject, preferences as storage, hostFeature } from './host.js';
+import { request, mediaURL, isLocal, isCopy, saveCopy, exportProject, preferences as storage, hostFeature, localBuild } from './host.js';
 import { fframesReviewShell, refreshFframesReview, fframesUpstreamSource } from './fframes-cli.js';
 const esc = (s) =>
   String(s ?? '').replace(
@@ -20,6 +20,7 @@ const $ = (s, r = document) => r.querySelector(s),
   $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const button = (action, label) =>
   `<button class="pill" data-action="${action}">${label}</button>`;
+const unknownBuild = 'SHA: unknown · Branch: unknown · Worktree: unknown';
 export const defaults = {
   play: 'Space',
   reverse: 'j',
@@ -220,7 +221,7 @@ export class Editor {
       '',
     )}${(this.doc.metadata?.renders || []).map((r) => `<dt>${esc(r.label)}</dt><dd><a href="${esc(this.url(r.file))}" target="_blank" rel="noopener">${esc(r.width)}×${esc(r.height)} · ${esc(r.fps)} fps · source render</a></dd>`).join('')}</dl><p>Original media stays untouched. Project: ${esc(this.absolute)}</p></details>
   <div id="assistant-slot"></div><dialog id="palette"><div class="panel-title">Commands <button data-action="close-palette">Esc · close</button></div><input id="command-search" placeholder="Find a command…" aria-label="Search commands"><div id="command-list"></div></dialog>
-  <dialog id="settings"><div class="panel-title">Workspace ${button('close-settings', 'Close')}</div><label>Theme <select id="theme"><option value="system">Follow system</option><option value="studio">Studio</option><option value="paper">Paper</option><option value="dark">Dark</option><option value="light">Light</option><option value="contrast">High contrast</option><option value="custom">Custom</option></select></label><p id="theme-source" class="hint" role="status"></p><div id="custom-tokens">${['bg', 'ink', 'acc'].map((k) => `<label>${k}<input type="color" data-token="${k}" value="${this.settings.tokens?.[k] || { bg: '#0a0a0b', ink: '#ecebe7', acc: '#7fd49a' }[k]}"></label>`).join('')}</div><p>Resize side panels using their lower-right handle. Collapse choices are remembered.</p><p>Key names: Mod+z, Mod+Shift+z, Space, ArrowLeft…</p><div class="keybindings">${Object.entries(
+  <dialog id="settings"><div class="panel-title">Workspace ${button('close-settings', 'Close')}</div><section aria-label="Build identity"><strong>Build identity</strong><p id="build-identity" class="hint" role="status">${unknownBuild}</p></section><label>Theme <select id="theme"><option value="system">Follow system</option><option value="studio">Studio</option><option value="paper">Paper</option><option value="dark">Dark</option><option value="light">Light</option><option value="contrast">High contrast</option><option value="custom">Custom</option></select></label><p id="theme-source" class="hint" role="status"></p><div id="custom-tokens">${['bg', 'ink', 'acc'].map((k) => `<label>${k}<input type="color" data-token="${k}" value="${this.settings.tokens?.[k] || { bg: '#0a0a0b', ink: '#ecebe7', acc: '#7fd49a' }[k]}"></label>`).join('')}</div><p>Resize side panels using their lower-right handle. Collapse choices are remembered.</p><p>Key names: Mod+z, Mod+Shift+z, Space, ArrowLeft…</p><div class="keybindings">${Object.entries(
     defaults,
   )
     .map(
@@ -1271,6 +1272,13 @@ export class Editor {
       return $('#palette').close();
     }
     if (a === 'settings') {
+      const identity = $('#build-identity', this.root);
+      identity.textContent = unknownBuild;
+      localBuild().then(build => {
+        if (!build || !identity?.isConnected) return;
+        const { sha, branch, dirty } = build;
+        identity.textContent = `SHA: ${sha || 'unknown'} · Branch: ${branch || 'unknown'} · Worktree: ${dirty === true ? 'dirty' : dirty === false ? 'clean' : 'unknown'} at bridge start`;
+      }).catch(() => {});
       return $('#settings').showModal();
     }
     if (a === 'close-settings') return $('#settings').close();
