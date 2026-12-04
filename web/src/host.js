@@ -4,6 +4,11 @@ export const isLocal = () => mode === 'folder';
 // Optional bridge features (e.g. ComfyUI) announced by an authenticated /me; off in folder mode.
 export const hostFeature = name => !folder && features[name] === true;
 export const isRemote = () => !!base;
+export async function localBuild() {
+  if (isLocal() || isRemote()) return null; // Hosted client code is not the bridge's build.
+  const response = await request('/status', { signal: AbortSignal.timeout(2500) });
+  return response.ok ? (await response.json()).build : null;
+}
 export const agentOptions = () => ({ bridge: base || location.origin, token });
 export const preferences = {
   getItem: key => preferenceStore ? preferenceStore.preference(key) : localStorage.getItem(key),

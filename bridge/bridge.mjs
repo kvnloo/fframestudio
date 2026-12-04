@@ -19,6 +19,8 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import { buildIdentity } from './build-identity.mjs';
 import { WebSocketServer } from 'ws';
 import { referenceAPI, stopReferenceHelpers } from './reference.mjs';
 import { AGENTS as BUILTIN } from './agents.mjs';
@@ -30,7 +32,7 @@ import { renderProject } from './render.mjs';
 import { comfyFeature } from './comfy-api.mjs';
 import { parseSocialReferences, MAX_SOCIAL_REFERENCES_BYTES } from '../web/src/taste/social-references.js';
 
-const VERSION = '0.1.0';
+const { version: VERSION } = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
 const all = (k) => argv.flatMap((a, i) => (a === k ? [argv[i + 1]] : []));
@@ -47,7 +49,9 @@ delete process.env.FFS_TASTE_AGENTWEB_TOKEN;
 // ComfyUI is opt-in (--comfy-url or FFS_COMFY_URL). The Comfy Cloud key never reaches ACP children.
 const COMFY_URL = opt('--comfy-url', process.env.FFS_COMFY_URL), COMFY_KEY = process.env.FFS_COMFY_API_KEY || null;
 delete process.env.FFS_COMFY_API_KEY;
-const WEB = path.resolve(opt('--web', path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'web')));
+const CHECKOUT = fs.realpathSync(fileURLToPath(new URL('../', import.meta.url)));
+const WEB = path.resolve(opt('--web', path.join(CHECKOUT, 'web')));
+const BUILD = buildIdentity(CHECKOUT, WEB, TOKEN);
 const LIBDIR = path.join(ROOT, 'projects');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.md': 'text/plain; charset=utf-8' };
@@ -157,6 +161,12 @@ const server = http.createServer(async (req, res) => {
   const auth = (req.headers.authorization || '').replace(/^Bearer /, '') || u.searchParams.get('token') || cookieTok(req); // query only for EventSource
   if (u.pathname === '/me') return send(res, 200, tokenOk(auth) ? { ok: true, root: ROOT, features: { comfy: comfy.enabled } } : { ok: false }); // lets the app show the sign-in page without a console error
   if (!tokenOk(auth)) return send(res, 401, { error: 'bad token' });
+  if (u.pathname === '/status') {
+    // Same-origin local diagnostics, not the public health check or hosted bridge API.
+    if (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) return send(res, 403, { error: 'origin not allowed' });
+    if (req.method !== 'GET' || u.search) return send(res, 400, { error: 'expected GET without query parameters' });
+    return send(res, 200, { version: VERSION, build: BUILD, pid: process.pid, library: 'Local library' });
+  }
   if (await handleReference(req, res, u)) return;
   if (u.pathname === '/taste/profile') {
     if (req.method !== 'GET' || u.search) return send(res, 400, { error: 'Read-only owner-scoped profile; no query parameters' });

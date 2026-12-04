@@ -13,6 +13,7 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { createHash } from 'node:crypto';
 import { verifyReference } from './reference-journey.mjs';
+import { verifyBuildIdentity } from './build-identity-journey.mjs';
 import { verifyHosted } from './hosted-journey.mjs';
 import { verifyProcedural } from './procedural-journey.mjs';
 import { verifyFframesReview } from './fframes-review-journey.mjs';
@@ -61,6 +62,15 @@ try {
   const channel = process.env.PW_CHANNEL;
   const exe = channel ? undefined : process.env.CHROMIUM || (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined);
   browser = await chromium.launch({ channel, executablePath: exe, args: ['--autoplay-policy=no-user-gesture-required'] });
+  await journey('build identity: authenticated Workspace on desktop and phone', () => {
+    const git = (...args) => spawnSync('git', args, { cwd: ROOT, encoding: 'utf8' });
+    const sha = git('rev-parse', 'HEAD').stdout.trim();
+    const branch = git('symbolic-ref', '--quiet', '--short', 'HEAD').stdout.trim() || null;
+    const dirty = !!git('status', '--porcelain', '--untracked-files=normal').stdout.trim();
+    return verifyBuildIdentity({ browser, base, token, out: OUT, expected: { sha, branch, dirty },
+      pid: bridge.pid, version: report.bridge.health.version });
+  });
+  if (!argv.includes('--build-identity-only')) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   ctx.on('page', (p) => {
     p.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.text())) report.console_errors.push(m.text().slice(0, 300)); });
@@ -640,6 +650,7 @@ try {
   });
   await verifyReference({page,base,out:OUT,journey,assert,library:path.join(HOME,'fframestudio/projects')});
   await journey('console clean', async () => { assert(!report.console_errors.length && !report.failed_requests.length, JSON.stringify({ e: report.console_errors, r: report.failed_requests })); });
+  }
 } catch (e) {
   report.journeys.push({ name: 'setup', ok: false, error: String(e.message || e).slice(0, 800) });
 } finally {
