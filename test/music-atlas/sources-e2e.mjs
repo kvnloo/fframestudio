@@ -26,7 +26,7 @@ await shot("1-sources");
 const play = (prov) => page.evaluate((p) => window.__sa.select(window.__sa.all.find((t) => t.provider === p).id, { play: true, fly: true }), prov);
 
 await play("audius"); await wait(() => window.__sa.audio.currentTime > 1 && !window.__sa.audio.paused, null, 30000);
-ok(true, "Audius plays as <audio>"); 
+ok(true, "Audius plays as <audio>");
 await play("archive"); await wait(() => window.__sa.audio.currentTime > 1 && !window.__sa.audio.paused, null, 30000);
 ok(true, "Internet Archive plays as <audio>");
 await play("sc");
