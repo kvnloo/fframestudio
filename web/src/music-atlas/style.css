@@ -656,3 +656,10 @@ a.aref { color: inherit; text-decoration: underline; text-decoration-color: colo
 .ytmini.big .ytc { display: none; }
 .ytmini.big .ytx { display: grid; place-items: center; }
 @media (prefers-reduced-motion: reduce) { .ytmini { transition: opacity .2s; } }
+/* Source buttons under a search: one tap searches one free source */
+.srcs { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; }
+.srcs .chip { display: grid; gap: 1px; text-align: left; }
+.srcs .chip small { font: 9px "IBM Plex Mono", monospace; color: var(--mute); }
+/* SoundCloud's own widget (scmini.js), shown as a small attributed strip above the player bar */
+.scmini { position: fixed; z-index: 11; left: 8px; right: 8px; bottom: 120px; height: 20px; width: auto; border: 0; border-radius: 8px; opacity: 0; pointer-events: none; }
+.scmini.on { opacity: 1; pointer-events: auto; }

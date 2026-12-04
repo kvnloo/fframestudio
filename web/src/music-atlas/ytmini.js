@@ -9,6 +9,13 @@ import { HOLD, SLOP, FORCE, haptic, pressRing } from "./gestures.js";
 
 export const yt = { id: null, paused: true, time: 0, dur: 0, big: false };
 let api = null, player = null, el = null, hooks = {}, poll = 0, want = null;
+// Leaving the page (app switch, lock screen) makes mobile browsers pause an embedded video: no web page can
+// override that. What we can do: remember we were playing, and carry on the moment the page is back.
+let intent = false;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || !intent || !player?.getPlayerState) return;
+  if (player.getPlayerState() !== 1) player.playVideo();
+});
 
 const loadApi = () => (api ??= new Promise((ok, no) => {
   if (window.YT?.Player) return ok(window.YT);
@@ -97,11 +104,11 @@ export async function play(t, h = {}) {
     player = new YT.Player("ytm-frame", { host: "https://www.youtube-nocookie.com", videoId: id, width: 320, height: 180,
       playerVars: { autoplay: 1, playsinline: 1, rel: 0, modestbranding: 1, fs: 1, iv_load_policy: 3 },
       events: { onReady: () => { player.playVideo(); ok(); },
-        onStateChange: (e) => { state(); if (e.data === 1) { fails = 0; if (kept !== yt.id) hooks.onFound?.((kept = yt.id)); } if (e.data === 0) hooks.onEnded?.(); },
+        onStateChange: (e) => { if (e.data === 1) intent = true; else if (e.data === 2 && !document.hidden) intent = false; state(); if (e.data === 1) { fails = 0; if (kept !== yt.id) hooks.onFound?.((kept = yt.id)); } if (e.data === 0) hooks.onEnded?.(); },
         onError: (e) => failed(e.data) } });
   });
   clearInterval(poll); poll = setInterval(state, 500);
 }
 export function toggle() { if (!player?.getPlayerState) return; yt.paused ? player.playVideo() : player.pauseVideo(); setTimeout(state, 60); }
 export function seek(k) { if (player?.seekTo && yt.dur) { player.seekTo(k * yt.dur, true); setTimeout(state, 60); } }
-export function stop() { want = null; clearInterval(poll); player?.stopVideo?.(); yt.paused = true; yt.time = 0; grow(false); el?.classList.remove("on", "busy"); }
+export function stop() { want = null; intent = false; clearInterval(poll); player?.stopVideo?.(); yt.paused = true; yt.time = 0; grow(false); el?.classList.remove("on", "busy"); }

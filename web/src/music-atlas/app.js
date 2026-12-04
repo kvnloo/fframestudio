@@ -4,6 +4,7 @@
 import { createAtlas } from "./atlas.js";
 import { FEELS, BPM_BANDS, LEVELS, FAMILY_TINT, feelById, familyById, styleName, shade } from "./taxonomy.js";
 import { loadCatalog, loadModel, modelReady, embed, search, webSearch, creditLine, prep } from "./search.js";
+import { SOURCES, providerName, sourceSearch } from "./sources.js";
 import { loadSound, soundReady, neighbours, tuneMatch, profileHTML, meterColor, ord, LENSES, lensStops, bpmOf, organise, beatAt } from "./sound.js";
 import { haptic, pressable, pressRing, HOLD, SLOP, FORCE } from "./gestures.js";
 import * as social from "./social.js";
@@ -36,7 +37,7 @@ const base = new URLSearchParams(location.search).get("catalog") ?? document.bod
 // track = the playing/selected song's details, similar = its by-ear neighbours, library = every
 // track the filters keep. Next/prev walk the list a song was started from (state.queue).
 const VIEWS = ["track", "similar", "library", "community"];
-const state = { view: "library", queue: "library", lens: "feel", q: "", feels: new Set(), bands: new Set(), gs: new Map(), cc0: false, picksOnly: false, sel: null, picks: new Set(JSON.parse(localStorage.getItem("sa-picks") || "[]")), radio: null, plist: null,
+const state = { srcs: new Set(), view: "library", queue: "library", lens: "feel", q: "", feels: new Set(), bands: new Set(), gs: new Map(), cc0: false, picksOnly: false, sel: null, picks: new Set(JSON.parse(localStorage.getItem("sa-picks") || "[]")), radio: null, plist: null,
   browse: "feel", open: null, recent: JSON.parse(localStorage.getItem("sa-recent") || "[]") }; // browse: Library's mode (browse.MODES); open: an artist/album/genre page
 // Radio and playlists are queues too: state.radio = "ear" | "crowd" (endless), state.plist = a community playlist.
 const playedIds = new Set();
@@ -476,13 +477,14 @@ function warmModel() {
   loadModel((s) => { ai.dataset.state = s; ai.title = { loading: "Loading semantic search…", ready: "Semantic search on", off: "Semantic search unavailable; matching words only" }[s]; if (s === "ready") { if (state.q) run({ fly: true, scroll: false }); toast("Semantic search ready"); } }).catch(() => {});
 }
 
-async function searchWeb(auto = false) {
+async function searchWeb(auto = false, source = "openverse") {
   if (webBusy || !state.q) return; webBusy = true; renderBody(false);
+  const name = SOURCES.find((x) => x.id === source)?.name ?? source;
   try {
-    const got = await webSearch(state.q, all);
-    if (got.length) { all = [...all, ...got]; got.forEach((t) => byId.set(t.id, t)); A.setTracks(all); }
-    if (got.length) toast(`+${got.length} from across the web (Openverse)`);
-    else if (!auto || !result.hits?.length) toast("No new CC0 / CC BY songs on Openverse for that"); // after Enter, local matches already answer
+    const got = source === "openverse" ? await webSearch(state.q, all) : await sourceSearch(source, state.q, all);
+    if (got.length) { all = [...all, ...got]; got.forEach((t) => byId.set(t.id, t)); A.setTracks(all); $("#count").textContent = all.length.toLocaleString(); }
+    if (got.length) { state.srcs.add(source); toast(`+${got.length} from ${name}`); }
+    else if (!auto || !result.hits?.length) toast(`No new songs on ${name} for that`); // after Enter, local matches already answer
   } catch (e) { toast(e.message); }
   webBusy = false; run({ fly: true, scroll: false });
 }
@@ -500,7 +502,7 @@ const rowHTML = (t, i, reason) => {
   const playing = state.sel === t.id && !audio.paused, n = rowN++;
   return `<button class="trk ${state.sel === t.id ? "sel" : ""} ${playing ? "playing" : ""} ${n < 14 && animateRows ? "" : "q"}" data-id="${esc(t.id)}" style="--c:${tone(t)};--i:${n};--beat:${(60 / (t.bpm || 100)).toFixed(3)}s">
     <span class="pl">${playing ? `<span class="eq"><i></i><i></i><i></i></span>` : ICON.play}</span>
-    <span class="tt"><b>${esc(t.title)}</b><small>${t.f ? `${bpmOf(t)} bpm · ${t.f.camelot} · ` : t.bpm ? `${t.bpm} bpm · ` : ""}${esc(styleName(t.family, t.style))} · ${esc(t.author)}${t.src === "web" ? ` · ${esc(t.provider)}` : ""}</small>${(reason ?? why.get(t.id)) ? `<em class="why">${esc(reason ?? why.get(t.id))}</em>` : ""}</span>
+    <span class="tt"><b>${esc(t.title)}</b><small>${t.f ? `${bpmOf(t)} bpm · ${t.f.camelot} · ` : t.bpm ? `${t.bpm} bpm · ` : ""}${esc(styleName(t.family, t.style))} · ${esc(t.author)}${t.src === "web" ? ` · ${esc(providerName(t.provider))}` : ""}</small>${(reason ?? why.get(t.id)) ? `<em class="why">${esc(reason ?? why.get(t.id))}</em>` : ""}</span>
     <span class="du">${mmss(t.dur)}${social.room.streams[t.id] ? `<small title="streams">▶ ${social.compact(social.room.streams[t.id])}</small>` : ""}</span><span class="hv ${state.picks.has(t.id) ? "on" : ""}" data-heart="${esc(t.id)}" role="button" aria-label="Like">${ICON.heart}${social.room.likes[t.id] ? `<small>${social.compact(social.room.likes[t.id])}</small>` : ""}</span></button>`;
 };
 let animateRows = true;
@@ -542,7 +544,8 @@ function renderBody(scroll = true) {
       ${g.rows.slice(0, g.open ? 400 : LIM).map((t, i) => rowHTML(t, i)).join("")}${more > 0 ? `<button class="more" data-more="${g.f}">Show ${more} more ${F.name.toLowerCase()} tracks</button>` : ""}</section>`;
   }
   if (!hits.length) html += `<div class="empty">Nothing in the catalogue matches. ${state.q ? "Try the open web below, or fewer filters." : "Try fewer filters."}</div>`;
-  if (state.q) html += `<button class="web ${webBusy ? "busy" : ""}" id="web">${webBusy ? "Searching the open web…" : `Search the open web for “${esc(state.q)}”`}<small>Openverse · Jamendo, Freesound, Wikimedia · CC0 / CC BY only</small></button>`;
+  if (state.q) html += `<button class="web ${webBusy ? "busy" : ""}" id="web">${webBusy ? "Searching…" : `Search the open web for “${esc(state.q)}”`}<small>Openverse · Jamendo, Freesound, Wikimedia · CC0 / CC BY only</small></button>
+    <div class="srcs" aria-label="Search one source">${SOURCES.slice(1).map((x) => `<button class="chip ${state.srcs.has(x.id) ? "on" : ""}" data-src="${x.id}" title="${esc(x.note)}" ${webBusy ? "disabled" : ""}>${esc(x.name)}<small>${esc(x.note.split(" · ")[0])}</small></button>`).join("")}</div>`;
   if (state.q || like) html += mineHTML();
   html += `<footer class="src">${sourcesLine()}</footer>`;
   paint(html, scroll);
@@ -828,6 +831,7 @@ body.addEventListener("click", async (e) => {
   const desc = e.target.closest(".desc"); if (desc) return desc.classList.toggle("open");
   const more = e.target.closest("[data-more]"); if (more) { rowN = 0; more.outerHTML = (result.hits.filter((x) => grpOf(x.t) === more.dataset.more && !bestIds.has(x.t.id)).slice(result.ranked ? 40 : 30).map((x, i) => rowHTML(x.t, i)).join("")); return; }
   if (e.target.closest("#web")) return searchWeb();
+  const sb = e.target.closest("[data-src]"); if (sb) { buzz(5); return searchWeb(false, sb.dataset.src); }
   const mn = e.target.closest("[data-mine]"); if (mn) { buzz(5); return mn.dataset.mine === "regrant" ? mineDo("your folder", (B, p) => B.regrantFolder(p).then((r) => ((mine.regrant = false), r))) : mineMenu(); }
   const mp = e.target.closest("[data-mpl]"); if (mp) { buzz(5); return playMine(mp.dataset.mpl); }
   const ph = e.target.closest("[data-plheart]"); if (ph) { e.stopPropagation(); buzz(8); const p = social.room.playlists.find((x) => x.id === ph.dataset.plheart); return p && social.likePlaylist(p.id, !p.liked); }
@@ -856,8 +860,9 @@ function pick(id) {
 }
 
 // --- your own music (byom.js, loaded on first use; never on the TV) -----------------------------------
-let byomMod = null, ytMod = null;
+let byomMod = null, ytMod = null, scMod = null;
 const byom = () => import("./byom.js").then((m) => (byomMod = m));
+const scm = () => import("./scmini.js").then((m) => (scMod = m));
 const ytm = () => import("./ytmini.js").then((m) => (ytMod = m));
 const mine = { plists: [], regrant: false, busy: "" };
 const mineIds = () => all.filter((t) => t.src === "mine").map((t) => t.id);
@@ -921,18 +926,27 @@ function importMenu() {
   };
 }
 // Imported songs the catalogue lacks: found and played by the tiny YouTube tile (ytmini.js). The bar drives it.
+function scGo(t) {
+  if (!audio.paused) audio.pause();
+  scm().then((S) => S.play(t, { onChange: ytSync, onEnded: () => partyEnded(() => step(1)), onError: (m) => toast(m) }))
+    .catch((e) => { toast(e.message); renderPlayer(); });
+}
 function ytGo(t) {
   if (!audio.paused) audio.pause();
-  ytm().then((Y) => Y.play(t, { onChange: ytSync, onEnded: () => partyEnded(() => step(1)), onError: (m) => toast(m), onFound: (id) => byom().then((B) => B.rememberVideo(t.id, id)) }))
+  ytm().then((Y) => Y.play(t, { onChange: ytSync, onEnded: () => partyEnded(() => step(1)), onError: (m) => toast(m), onFound: (id) => t.src === "mine" && byom().then((B) => B.rememberVideo(t.id, id)) }))
     .catch((e) => { toast(e.message); renderPlayer(); });
 }
 function ytSync() {
-  const t = state.sel && byId.get(state.sel); if (t?.provider !== "yt" || !ytMod) return;
-  const { yt } = ytMod, k = yt.dur ? (scrubK ?? yt.time / yt.dur) : 0;
+  const t = state.sel && byId.get(state.sel), yt = ext(); if (!yt) return;
+  const k = yt.dur ? (scrubK ?? yt.time / yt.dur) : 0;
   bar.style.transform = `scaleX(${k})`; thumb.style.transform = `translate3d(${(k * 100).toFixed(2)}%, 0, 0)`; tc.textContent = `${mmss(k * yt.dur)} / ${mmss(yt.dur)}`;
   A.setPlaying({ id: t.id, paused: yt.paused, beat: () => beatAt(yt.time, t), progress: () => k }); renderPlayer();
+  if (navigator.mediaSession) { navigator.mediaSession.playbackState = yt.paused ? "paused" : "playing"; try { if (yt.dur) navigator.mediaSession.setPositionState({ duration: yt.dur, position: Math.min(yt.time, yt.dur), playbackRate: 1 }); } catch {} }
 }
-const ytPlaying = () => byId.get(state.sel)?.provider === "yt";
+// The embedded players (YouTube tile, SoundCloud widget) share one shape: { paused, time, dur }.
+const ext = () => { const p = byId.get(state.sel)?.provider; return p === "yt" ? ytMod?.yt : p === "sc" ? scMod?.sc : null; };
+const extMod = () => { const p = byId.get(state.sel)?.provider; return p === "yt" ? ytMod : p === "sc" ? scMod : null; };
+const ytPlaying = () => ["yt", "sc"].includes(byId.get(state.sel)?.provider);
 async function forgetMine(B) {
   for (const k of ["files", "plex", "spotify", "imports"]) await B.forget(k);
   ytMod?.stop();
@@ -1035,8 +1049,10 @@ function select(id, { play = false, fly = false, keepScroll = false, from = null
   if (changed) { if (t.audio) { audio.src = streamUrl(t); audio.load(); } else { audio.pause(); audio.removeAttribute("src"); audio.load(); } }
   if (changed && auralMod) auralMod.onTrack(t);
   if (changed && ytMod && t.provider !== "yt") ytMod.stop();
+  if (changed && scMod && t.provider !== "sc") scMod.stop();
   if (play && t.provider === "spotify") spotifyGo(t);
   else if (play && t.provider === "yt") ytGo(t);
+  else if (play && t.provider === "sc") scGo(t);
   else if (play) { if (t.audio) landAt = performance.now(); audio.play().catch((e) => { if (e.name === "NotAllowedError") toast("Tap ▶ to play"); }); } // a failed stream says so itself (error), don't overwrite it
   if (changed) {
     nbrs = soundReady() ? neighbours(t, all, 8) : [];
@@ -1050,7 +1066,7 @@ function select(id, { play = false, fly = false, keepScroll = false, from = null
   if (!wide() && sh.target === "peek" && !play) sheetTo("half");
 }
 let landAt = 0; // a play you asked for: its pulse waits for the first sound
-function togglePlay() { if (!state.sel) { const first = result.hits[0]?.t; return first && select(first.id, { play: true, fly: true }); } const cur = byId.get(state.sel); if (cur?.provider === "yt") return ytMod?.yt.id && ytMod.yt.id === cur.yt ? ytMod.toggle() : ytGo(cur); if (cur?.provider === "spotify") return spotify.on ? (spotify.on = false, byom().then((B) => B.spotifyPause()), renderPlayer()) : spotifyGo(cur); if (audio.paused) { landAt = performance.now(); audio.play().catch(() => {}); } else audio.pause(); }
+function togglePlay() { if (!state.sel) { const first = result.hits[0]?.t; return first && select(first.id, { play: true, fly: true }); } const cur = byId.get(state.sel); if (cur?.provider === "yt") return ytMod?.yt.id && ytMod.yt.id === cur.yt ? ytMod.toggle() : ytGo(cur); if (cur?.provider === "sc") return scMod?.sc.url === cur.scUrl ? scMod.toggle() : scGo(cur); if (cur?.provider === "spotify") return spotify.on ? (spotify.on = false, byom().then((B) => B.spotifyPause()), renderPlayer()) : spotifyGo(cur); if (audio.paused) { landAt = performance.now(); audio.play().catch(() => {}); } else audio.pause(); }
 function step(d) {
   if (state.radio && d > 0) { // radio only goes forward; back walks what it already played
     const t = social.radioNext({ kind: state.radio, cur: byId.get(state.sel), all: search(all, { feels: state.feels, bands: state.bands, cc0: state.cc0 }).hits.map((h) => h.t), byId, playedIds, neighbours });
@@ -1072,7 +1088,7 @@ function renderPlayer() {
   // The comfortable player's detail line (hidden at peek): what kind of song this is and whether you may use it.
   const F = t && feelById[t.feel], sty = t && styleName(t.family, t.style);
   $("#pm").innerHTML = t ? [F && `<span class="f"><i></i>${esc(F.name)}</span>`, sty && `<span>${esc(sty)}</span>`, t.dur && `<span>${mmss(t.dur)}</span>`, t.license && `<span class="cc">${esc(t.license)}</span>`].filter(Boolean).join("") : `<span>Drag the map to wander · search a vibe</span>`;
-  const pp = $("#pp"); const paused = ytPlaying() ? (ytMod?.yt.paused ?? true) : audio.paused; pp.innerHTML = paused ? ICON.play : ICON.pause; pp.setAttribute("aria-label", paused ? "Play" : "Pause"); // screen readers hear what a tap will do (#83)
+  const pp = $("#pp"); const paused = ytPlaying() ? (ext()?.paused ?? true) : audio.paused; pp.innerHTML = paused ? ICON.play : ICON.pause; pp.setAttribute("aria-label", paused ? "Play" : "Pause"); // screen readers hear what a tap will do (#83)
   $("#ph").classList.toggle("on", !!t && state.picks.has(t.id));
   const lk = t && social.room.likes[t.id]; $("#ph").dataset.n = lk ? social.compact(lk) : "";
   const here = t && social.room.now.find(([id]) => id === t.id)?.[1]; // people (you included) on this track right now
@@ -1171,7 +1187,7 @@ $("#body").addEventListener("submit", async (e) => {
   const tr = sc.querySelector(".track"), at = (e) => { const r = tr.getBoundingClientRect(); scrubK = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); tick(); };
   sc.addEventListener("pointerdown", (e) => { e.stopPropagation(); on = true; sc.setPointerCapture(e.pointerId); sc.classList.add("on"); at(e); });
   sc.addEventListener("pointermove", (e) => on && at(e));
-  const off = (e) => { if (on && e.type === "pointerup" && ytPlaying()) ytMod?.seek(scrubK); else if (on && e.type === "pointerup" && audio.duration) audio.currentTime = scrubK * audio.duration; on = false; scrubK = null; sc.classList.remove("on"); tick(); };
+  const off = (e) => { if (on && e.type === "pointerup" && ytPlaying()) extMod()?.seek(scrubK); else if (on && e.type === "pointerup" && audio.duration) audio.currentTime = scrubK * audio.duration; on = false; scrubK = null; sc.classList.remove("on"); tick(); };
   sc.addEventListener("pointerup", off); sc.addEventListener("pointercancel", off);
 }
 addEventListener("keydown", (e) => {
@@ -1451,9 +1467,10 @@ function airplayPick() {
 }
 if ("mediaSession" in navigator) { // lock screens, Now Playing on Apple TV / AirPlay speakers, TV remotes, headsets
   const ms = navigator.mediaSession, on = (a, f) => { try { ms.setActionHandler(a, f); } catch (e) { /* action unsupported here */ } };
-  on("play", () => audio.play().catch(() => {})); on("pause", () => audio.pause());
+  // The YouTube / SoundCloud players are iframes, not <audio>: lock-screen and headset buttons must drive them too.
+  on("play", () => (ytPlaying() ? ext()?.paused && extMod().toggle() : audio.play().catch(() => {}))); on("pause", () => (ytPlaying() ? !ext()?.paused && extMod().toggle() : audio.pause()));
   on("nexttrack", () => step(1)); on("previoustrack", () => step(-1));
-  on("seekto", (d) => { if (isFinite(d.seekTime)) audio.currentTime = d.seekTime; });
+  on("seekto", (d) => { if (!isFinite(d.seekTime)) return; if (ytPlaying()) { const e = ext(); if (e?.dur) extMod().seek(d.seekTime / e.dur); } else audio.currentTime = d.seekTime; });
 }
 function nowPlaying(t) {
   if (!t || !window.MediaMetadata || !navigator.mediaSession) return;
@@ -1539,5 +1556,5 @@ if (cast.isTV) document.documentElement.classList.add("tv", "tv-" + cast.tvKind)
   const auralHash = () => { const m = /^#aural(?:=(.+))?$/.exec(location.hash); if (!m) return;
     aural().then((p) => { p.open(); if (m[1]) { p.useServer(decodeURIComponent(m[1])); history.replaceState(null, "", "#aural"); } }); };
   if (auralOn()) aural(); auralHash(); addEventListener("hashchange", auralHash);
-  window.__sa = { aural, party, mine, addMine, importMenu, get yt() { return ytMod; }, slugs: () => slugs, social, startRadio, playPlaylist, A, state, get all() { return all; }, get result() { return result; }, audio, mixer, modelReady, sheetTo, select, run, setView };
+  window.__sa = { aural, party, mine, addMine, importMenu, get yt() { return ytMod; }, get sc() { return scMod; }, slugs: () => slugs, social, startRadio, playPlaylist, A, state, get all() { return all; }, get result() { return result; }, audio, mixer, modelReady, sheetTo, select, run, setView };
 })();

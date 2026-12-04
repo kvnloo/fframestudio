@@ -95,3 +95,28 @@ export function videos(html, n = 5) {
   return out;
 }
 export const firstVideo = (html) => videos(html, 1)[0] || null;
+
+// General YouTube search, no key: the public results page, as [{ id, title, artist, dur }] (dur in seconds or null).
+export function ytResults(html, n = 20) {
+  const d = json(html, /var ytInitialData = (\{[\s\S]*?\});<\/script>/), out = [], seen = new Set();
+  for (const x of walk(d)) {
+    const v = x.videoRenderer; if (!v?.videoId || seen.has(v.videoId)) continue;
+    seen.add(v.videoId);
+    const title = v.title?.runs?.map((t) => t.text).join("") || "", ch = v.ownerText?.runs?.[0]?.text || "";
+    out.push({ id: v.videoId, title: clean(title), artist: clean(ch), dur: mmss(v.lengthText?.simpleText) });
+    if (out.length >= n) break;
+  }
+  return out;
+}
+
+// SoundCloud's public search page (the HTML it serves anonymous visitors and crawlers; no key, no sign-in):
+// [{ url, title, artist }]. Playback goes through SoundCloud's own embeddable widget, never a raw stream.
+export function scResults(html, n = 20) {
+  const out = [];
+  for (const [, href, title] of html.matchAll(/<li><h2><a href="(\/[^"\/]+\/[^"\/]+)">([^<]*)<\/a>/g)) {
+    if (out.length >= n) break;
+    const [artist] = href.slice(1).split("/");
+    out.push({ url: "https://soundcloud.com" + href, title: ent(title), artist: artist.replace(/-/g, " ") });
+  }
+  return out;
+}
