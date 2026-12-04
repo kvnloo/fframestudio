@@ -10,6 +10,7 @@
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 15px/1.35 "Instrument Sans", system-ui, sans-serif; overflow: hidden; overscroll-behavior: none; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 #atlas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; display: block; }
+#sv { position: fixed; object-fit: contain; pointer-events: none; background: #000; } /* your video, under the map (M8) */
 
 /* top bar */
 .top { position: fixed; top: 0; left: 0; right: 0; padding: calc(var(--sat) + 10px) 14px 8px; z-index: 3; pointer-events: none;
@@ -45,7 +46,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .chips::-webkit-scrollbar { display: none; }
 .chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--line2); background: var(--panel); font: 600 13px "Instrument Sans", sans-serif; color: #cfcac0; scroll-snap-align: start;
   transition: transform .35s var(--spring), background .25s var(--ease), border-color .25s var(--ease), color .25s; }
-.chip:active { transform: scale(.93); }
+.chip:active { transform: scale(.97); }
+/* the rail is controls, not text: a held chip (glow) or Sort must never start a text selection or callout */
+#rail, #rail * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .chip small { font: 10px "IBM Plex Mono", monospace; color: var(--mute); }
 .chip.feel i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 0 var(--c); transition: box-shadow .3s; }
 .chip.on { background: var(--ink); color: #0d1112; border-color: var(--ink); }
@@ -59,6 +62,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   background: var(--panel2); border: 1px solid var(--line2); border-bottom: 0; border-radius: 22px 22px 0 0; contain: layout paint;
   box-shadow: 0 -18px 50px rgba(0, 0, 0, .45); transform: translate3d(0, 100vh, 0); }
 .grab { height: 22px; display: grid; place-items: center; touch-action: none; cursor: grab; flex: none; }
+.dock { touch-action: none; } .search input { touch-action: pan-x; } /* the browser never claims a vertical drag here: it moves the sheet */
 .grab i { width: 38px; height: 5px; border-radius: 3px; background: var(--line2); }
 .player { --c: var(--acc); display: grid; grid-template-columns: auto auto auto 1fr auto auto auto auto; grid-template-rows: auto auto; gap: 4px 6px; align-items: center; padding: 0 12px 10px; touch-action: none; flex: none; contain: layout paint; }
 .ib { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; transition: transform .3s var(--spring), background .2s; }
@@ -106,7 +110,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .tease span { min-width: 0; display: flex; gap: 8px; overflow: hidden; white-space: nowrap; mask-image: linear-gradient(90deg, #000 85%, transparent); }
 .tease em { font: italic 15px "Instrument Serif", serif; color: var(--c); }
 .tease small { font: 11px "IBM Plex Mono", monospace; color: var(--mute); }
-.body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px calc(var(--sab) + 90px); -webkit-overflow-scrolling: touch; }
+.body { position: relative; /* offsetTop inside the list is list-relative, whatever the player above it grows to */ flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px calc(var(--sab) + 90px); -webkit-overflow-scrolling: touch; }
 
 .sum { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 12px 4px 4px; }
 .sum b { font: italic 22px "Instrument Serif", serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -118,8 +122,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .grp h3 small { font: 10px "IBM Plex Mono", monospace; color: var(--mute); text-transform: none; letter-spacing: 0; }
 .grp h3 em.subs { display: flex; gap: 8px; justify-content: flex-end; font: 600 11px "Instrument Sans", sans-serif; }
 .subs span { display: inline-flex; align-items: center; gap: 4px; color: var(--t); flex: none; }
-.subs span:nth-child(n+3) { display: none; } /* phones: two sub-moods fit beside the count */
-@media (min-width: 900px) { .subs span:nth-child(n+3) { display: inline-flex; } }
+.grp h3 em.subs { min-width: 0; overflow: hidden; } /* fitSubs (app.js) drops the styles that don't fit whole */
+.subs span[hidden] { display: none; }
 .subs i { width: 7px; height: 7px; border-radius: 2px; background: var(--t); }
 .grp h3 em { margin-left: auto; font: 11px "IBM Plex Mono", monospace; font-style: normal; color: #6f6c65; text-transform: none; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
 .trk { width: 100%; display: grid; grid-template-columns: 36px 1fr auto 34px; gap: 8px; align-items: center; text-align: left; padding: 7px 4px; border-radius: 12px; content-visibility: auto; contain-intrinsic-size: 52px;
@@ -135,7 +139,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .trk .tt { min-width: 0; }
 .trk .tt b { display: block; font: italic 17px/1.2 "Instrument Serif", serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .trk .tt small { display: block; font: 11px "IBM Plex Mono", monospace; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.trk .du { font: 11px "IBM Plex Mono", monospace; color: var(--mute); }
+.trk .du { font: 11px "IBM Plex Mono", monospace; color: var(--mute); text-align: right; }
+.trk .du small { display: block; font-size: 9px; margin-top: 2px; opacity: .85; } /* everyone's streams */
 .trk .hv { width: 34px; height: 34px; display: grid; place-items: center; color: #4c524f; transition: color .2s; }
 .trk .hv svg { width: 16px; height: 16px; }
 .trk .hv.on { color: #ff86b8; }
@@ -165,6 +170,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .tags span { font: 10px "IBM Plex Mono", monospace; padding: 3px 7px; border-radius: 6px; background: rgba(255, 255, 255, .05); color: #bdb8ae; }
 .desc { margin: 10px 0 0; font-size: 13px; color: #bdb8ae; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
 .desc.open { -webkit-line-clamp: unset; }
+.pop { display: flex; align-items: baseline; gap: 14px; margin: 10px 0 2px; font: 12px "IBM Plex Mono", monospace; color: var(--mute); }
+.pop b { color: var(--ink, #fff); font-weight: 600; } .pop small { margin-left: auto; font-size: 10px; }
 .lic { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: start; margin-top: 12px; }
 .badge { font: 600 10px "IBM Plex Mono", monospace; padding: 3px 7px; border-radius: 6px; border: 1px solid var(--line2); color: var(--ink); white-space: nowrap; }
 .lic code { font: 10px/1.5 "IBM Plex Mono", monospace; color: #a9a49a; overflow-wrap: anywhere; }
@@ -323,6 +330,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 @media (max-width: 419px) { .motion { width: 32px; padding: 0; justify-content: center; } .motion span { display: none; } } /* icon-only on phones: the label pushed it off-screen */
 .live b { color: var(--ink); font-weight: 400; }
 .live i, .live-big i { width: 7px; height: 7px; border-radius: 50%; background: #4fd69a; box-shadow: 0 0 8px #4fd69a; animation: breathe 2.4s ease-in-out infinite; }
+.live.tight .sep, .live.tight .sep ~ * { display: none; }
 .live .sep { width: 1px; height: 11px; background: var(--line2); margin: 0 3px; }
 @keyframes breathe { 50% { opacity: .35; transform: scale(.75); } }
 .trk .hv, .pl-card .hv { position: relative; }
@@ -399,6 +407,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .castmenu button { display: flex; gap: 12px; align-items: center; text-align: left; min-height: 58px; padding: 8px 12px; border-radius: 14px; border: 1px solid var(--line2); }
 .castmenu button:active { transform: scale(.97); }
 .castmenu button:disabled { opacity: .45; }
+.castmenu button.cur { border-color: var(--acc); background: rgba(95, 211, 220, .08); }
+.lqr { width: 180px; margin: 4px auto 10px; border-radius: 12px; overflow: hidden; }
+.lqr svg { display: block; width: 100%; height: auto; }
 .castmenu button i { font-style: normal; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: rgba(95, 211, 220, .14); color: var(--acc); font-size: 18px; flex: none; }
 .castmenu button span { display: flex; flex-direction: column; font: 600 15px "Instrument Sans", sans-serif; }
 .castmenu button small { font: 11px "IBM Plex Mono", monospace; color: var(--mute); font-weight: 400; }
@@ -518,3 +529,56 @@ html.tv .toast { top: auto; bottom: 40px; font-size: 18px; }
 .bplay button:first-child { background: var(--c, var(--acc)); border-color: transparent; color: var(--bg); }
 .bplay svg { width: 16px; height: 16px; }
 a.aref { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; cursor: pointer; }
+
+/* --- the player's density follows the pane (app.js setSnap: data-snap = peek | half | full | side | find) ------
+   Three steps, more room -> more player:
+   peek / find (searching: the results need the room): one row of prev, play, next, title, like.
+   half: the same row plus radio, cast and share.
+   full / side (the desktop panel): a now-playing widget. Title on its own line, a detail line, the scrub, then a
+   centred transport with like/radio on the left and cast/share on the right. */
+#pt { grid-area: t; } #pm { grid-area: m; } .player .scrub { grid-area: s; } #ph { grid-area: h; } #pr { grid-area: r; }
+#pv { grid-area: v; } #pp { grid-area: p; } #pn { grid-area: n; } #pc { grid-area: c; } #ps { grid-area: x; }
+.sheet .player { grid-template-columns: auto auto auto 1fr auto auto auto auto; grid-template-rows: none; grid-template-areas: "v p n t h r c x" "s s s s s s s s"; }
+.sheet:is([data-snap="peek"], [data-snap="half"], [data-snap="find"]) #pm { display: none; }
+.sheet:is([data-snap="full"], [data-snap="side"]) .player { grid-template-columns: auto auto 1fr auto auto auto 1fr auto auto;
+  grid-template-areas: "t t t t t t t t t" "m m m m m m m m m" "s s s s s s s s s" "h r . v p n . c x"; gap: 6px 4px; padding: 2px 16px 12px; }
+.sheet:is([data-snap="full"], [data-snap="side"]) #pp { width: 58px; height: 58px; }
+.sheet:is([data-snap="full"], [data-snap="side"]) :is(#pv, #pn) { width: 46px; height: 46px; }
+.sheet:is([data-snap="full"], [data-snap="side"]) :is(#pv, #pn) svg { width: 22px; height: 22px; }
+.sheet:is([data-snap="full"], [data-snap="side"]) :is(#ph, #pr, #pc, #ps) { width: 42px; height: 42px; }
+.sheet:is([data-snap="full"], [data-snap="side"]) .pt { padding: 4px 0 0; }
+.sheet:is([data-snap="full"], [data-snap="side"]) .pt b { font-size: 25px; line-height: 1.05; }
+.sheet:is([data-snap="full"], [data-snap="side"]) .pt small { font-size: 12px; margin-top: 3px; }
+.sheet:is([data-snap="full"], [data-snap="side"]) .scrub .track { height: 6px; border-radius: 3px; }
+.sheet:is([data-snap="full"], [data-snap="side"]) .scrub.on .track { height: 10px; }
+@media (max-width: 379px) { .sheet:is([data-snap="full"], [data-snap="side"]) .player { column-gap: 0; padding-inline: 10px; } .sheet[data-snap="full"] :is(#ph, #pr, #pc, #ps) { width: 40px; } }
+.sheet:is([data-snap="peek"], [data-snap="find"]) .player { grid-template-columns: auto auto auto 1fr auto auto auto; grid-template-areas: "v p n t r c h" "s s s s s s s"; column-gap: 0; }
+.sheet:is([data-snap="peek"], [data-snap="find"]) :is(#pp, #pn, #pt, #pr, #pc, #ph) { margin-left: 6px; } /* margins, not gaps: hidden columns cost nothing */
+/* Radio and cast stay in the compact row while they're on: then they're state, not options. */
+.sheet:is([data-snap="peek"], [data-snap="find"]) :is(#pr:not(.on), #pc:not(.on), #ps) { display: none; }
+.pm { display: flex; align-items: center; gap: 6px; height: 22px; min-width: 0; overflow: hidden; white-space: nowrap; mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+.pm span { flex: none; display: inline-flex; align-items: center; height: 22px; box-sizing: border-box; padding: 0 8px; line-height: 1; border-radius: 8px; border: 1px solid var(--line); background: rgba(255, 255, 255, .04); font: 11px "IBM Plex Mono", monospace; color: var(--mute); }
+.pm .f { color: var(--ink); } .pm .f i { width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); }
+/* The handle answers the finger: it widens and brightens while the sheet is held. Vertical drags on the rail are
+   the sheet's too (app.js sheetPointer), so the rail only claims sideways pans. */
+.grab i { transition: width .28s var(--spring), background .2s var(--ease); }
+.sheet.grabbed .grab i { width: 58px; background: var(--ink); }
+.rail .railrow, .rail .filt { touch-action: pan-x; }
+
+/* A family/style scope (map tap on Rock & Pop, or its swatch in a feel heading): its styles are the way further in. */
+.bhead .scopes { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 2px 0 0; font: 600 12px "Instrument Sans", sans-serif; font-style: normal; }
+.grp h3 em.subs span[data-scope], .bhead .scopes span { cursor: pointer; }
+/* At half height the songs must show, so the scope header is two lines: back + title, then the path and its styles. */
+.bhead.scope { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 10px; row-gap: 0; padding: 4px 4px 2px; }
+.bhead.scope h2 { font-size: 24px; }
+.bhead.scope p { flex-basis: 100%; margin: 0; }
+.bhead.scope .scopes { flex-basis: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.bhead .scopes span, .bhead .scopes span:nth-child(n+3) { display: inline-flex; padding: 6px 0; } /* every style shows here, finger-sized */
+
+/* Loading is not playing (M5): the row's slot and the play button draw in while the stream arrives; the eq bars
+   start only on the first sound. */
+.trk .pl .ld { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; opacity: .8; animation: ld .7s cubic-bezier(.5, 0, .5, 1) infinite; }
+@keyframes ld { from { transform: scale(1.7); opacity: 0; } to { transform: scale(.55); opacity: .9; } }
+#pp.wait { animation: ppwait .7s ease-in-out infinite alternate; }
+@keyframes ppwait { to { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .trk .pl .ld, #pp.wait { animation: none; } }

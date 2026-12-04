@@ -111,6 +111,31 @@ await until(() => sa(() => !!document.querySelector(".bhead h2")), 20000, "the o
 assert.equal(await sa(() => document.querySelector(".bhead h2")?.textContent), "Tide Room", "the open page comes back from the link");
 assert.ok((await sa(() => window.__sa.state.recent.length)) >= 2, "recent survives a reload");
 
+// A family on the map (Rock & Pop) or its swatch in a feel heading opens a page of just its songs, under its own
+// heading, not the whole feel (owner report). Back steps out one level at a time.
+await sa(() => { window.__sa.state.browse = "feel"; window.__sa.state.open = null; window.__sa.setView("library"); }); await wait(600);
+await page.locator(".grp[data-feel] h3 em.subs span[data-scope]").first().tap(); await wait(800);
+const sc = await sa(() => { const n = window.__sa.A.graph.byId.get(window.__sa.A.focusId), ids = new Set((n.level === 3 ? n.tracks : n.children.flatMap((c) => c.tracks)).map((t) => t.id)), rows = [...document.querySelectorAll("#body .trk")].map((r) => r.dataset.id), h = document.querySelector("#body .bhead h2");
+  return { level: n.level, name: n.name, head: h?.textContent, rows: rows.length, inside: rows.every((id) => ids.has(id)), headOnScreen: h && h.getBoundingClientRect().bottom < innerHeight }; });
+assert.ok(sc.level === 2 && sc.head === sc.name && sc.rows > 0 && sc.inside && sc.headOnScreen, "a family opens its own list: " + JSON.stringify(sc));
+await page.locator("#body .bhead .bback").tap(); await wait(800);
+assert.equal(await sa(() => window.__sa.A.graph.byId.get(window.__sa.A.focusId).level), 1, "back steps out to the feel");
+
+// A finger-sized touch on the grab pill or the search field drags the sheet (owner report: both were dead on the
+// phone). Chrome's touch adjustment moves a fat contact on the pill onto the search field, so the field must drag too;
+// a radius-0 synthetic touch never reproduces this. A plain tap on search still focuses it.
+const cdp = await page.context().newCDPSession(page);
+const touch = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y, radiusX: 18, radiusY: 18 }] });
+for (const sel of [".grab i", "#q"]) for (const [from, dir] of [["peek", -1], ["half", 1]]) {
+  await sa(() => document.activeElement?.blur?.()); await page.evaluate((s) => window.__sa.sheetTo(s), from); await wait(1200);
+  const [x, y] = await page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + Math.min(r.width / 2, 60), r.top + r.height / 2]; }, sel);
+  await touch("touchStart", x, y); for (let i = 1; i < 16; i++) { await touch("touchMove", x, y + dir * i * 22); await wait(16); } await touch("touchEnd"); await wait(1300);
+  const to = await sa(() => document.querySelector("#sheet").dataset.snap);
+  assert.ok(to !== from && to !== "find", `a finger drag on ${sel} from ${from} moves the sheet (got ${to})`);
+}
+await sa(() => window.__sa.sheetTo("peek")); await wait(1200); await page.locator("#q").tap(); await wait(800);
+assert.equal(await sa(() => document.activeElement?.id), "q", "a tap on search still focuses it");
+
 assert.deepEqual(errs, []);
 await browser.close();
 console.log("browse-e2e ok:", { artists: artists.length, artistPage: pageIds.length, recent: recent.length, album: order });
