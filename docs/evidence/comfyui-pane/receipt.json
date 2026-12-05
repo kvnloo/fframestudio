@@ -471,7 +471,7 @@
   }
  },
  "suites": {
-  "host": "groot, run locally (not via oss-factory: browser/ffmpeg/GPU jobs), load average 8-45 during runs",
+  "host": "the reference GPU host (RTX 3080 Ti), run locally (not via oss-factory: browser/ffmpeg/GPU jobs), load average 8-45 during runs",
   "npm test": "264 tests, 262 pass, 2 fail: test/theme/system-theme.test.mjs watcher tests (\"live palette not updated within 2 s\"); files untouched by this branch; reproduced 2/2 more runs in isolation",
   "test/generation/comfyui.test.mjs + test/doc/comfy-intent.test.mjs + generation bridge/queue tests": "21/21 pass",
   "npm run test:editor": "exit 0",

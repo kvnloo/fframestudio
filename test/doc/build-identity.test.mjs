@@ -18,7 +18,7 @@ test('build identity uses the source checkout and reports clean, dirty and detac
   }).trim();
   assert.deepEqual(buildIdentity(checkout, web, token), { sha: null, branch: null, dirty: null });
   git('init', '-b', 'fixture/build');
-  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '--allow-empty', '-m', 'fixture');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', 'commit', '--allow-empty', '-m', 'fixture');
   const sha = git('rev-parse', 'HEAD');
   assert.deepEqual(buildIdentity(checkout, web, token), { sha, branch: 'fixture/build', dirty: false });
   assert.deepEqual(buildIdentity(checkout, web, 'fixture'), { sha, branch: null, dirty: false });

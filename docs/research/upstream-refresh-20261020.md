@@ -4,7 +4,7 @@ Scope: every upstream that fframestudio pins or registers, compared with what is
 
 ## Factory evidence
 
-Static checkouts ran as oss-factory `discover` jobs (batch `ffs-upstream-refresh-20261020`, submitted with `tools/factory/factory submit`, pumped with `factory run`). The checkout was `oss-factory-integrate-20261020` (`bde6321`). `factory report`: 8/8 ok, 0 failed, **all 8 placed on node `mbp`** (flavor `node-mbp`), sandbox probe 8/8 ok with no leaks, wall time 17 s, job p50 14 s. Per-job results (static file, ecosystem and CI discovery; no repo code executed):
+Static checkouts ran as oss-factory `discover` jobs (batch `ffs-upstream-refresh-20261020`, submitted with `tools/factory/factory submit`, pumped with `factory run`). The checkout was `oss-factory-integrate-20261020` (`bde6321`). `factory report`: 8/8 ok, 0 failed, **all 8 placed on the K3s node** (its node flavor), sandbox probe 8/8 ok with no leaks, wall time 17 s, job p50 14 s. Per-job results (static file, ecosystem and CI discovery; no repo code executed):
 
 | Repo @ SHA | Files | Ecosystems | Test files | CI workflows |
 |---|---:|---|---:|---:|
@@ -15,7 +15,7 @@ Static checkouts ran as oss-factory `discover` jobs (batch `ffs-upstream-refresh
 | agentclientprotocol/typescript-sdk @ `c2b1a8633745` (v2.0.0) | 116 | node | 20 | 2 |
 | kevinraymond/fosfora @ `6e495e450c0e` | 952 | cargo | 4 | 4 |
 
-The factory has no diff task, so the content diffs below come from `gh api compare` and `contents?ref=` reads, not from the pods. Two jobs (cinetic and OpenTimelineIO) also finished on mbp. Their HEAD equals the registry pin, so they are not tabulated.
+The factory has no diff task, so the content diffs below come from `gh api compare` and `contents?ref=` reads, not from the pods. Two jobs (cinetic and OpenTimelineIO) also finished on the K3s node. Their HEAD equals the registry pin, so they are not tabulated.
 
 ## Summary table
 
@@ -63,9 +63,9 @@ Not changed: the pin itself. Bumping `fframes-intro` to v1.3.0 needs a rebuilt b
 
 Limit: the recipes assume the film binary calls `fframes::cli::new(..).run()` (feature `cli`), which the upstream examples do. A film with its own `build.sh`/`export.sh` may not expose these commands. That is why unrecorded revisions get the `--help` warning.
 
-## Verification (2026-10-21, groot, local)
+## Verification (2026-10-21, GPU host, local)
 
-Node/Chromium suites ran locally on groot. The K3s substrate runs only stdlib Python pods, so only the static scans above ran on mbp. `main` means an `origin/main` `aba0198` export run beside the branch under the same host load.
+Node/Chromium suites ran locally on the GPU host. The K3s substrate runs only stdlib Python pods, so only the static scans above ran on the K3s node. `main` means an `origin/main` `aba0198` export run beside the branch under the same host load.
 
 | Gate | Branch | origin/main |
 |---|---|---|

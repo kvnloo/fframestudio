@@ -4,7 +4,7 @@
   "title": "Wan 2.2 TI2V 5B · text to video",
   "kind": "video",
   "model": "Wan-AI/Wan2.2-TI2V-5B (Comfy-Org repack)",
-  "description": "Short shots for the timeline. Also exposed through the Generate tab as a normal provider. Weights are NOT installed on groot; nothing is downloaded automatically.",
+  "description": "Short shots for the timeline. Also exposed through the Generate tab as a normal provider. Weights are NOT installed on the reference GPU host; nothing is downloaded automatically.",
   "vram": { "minimumFreeMiB": 10000, "measuredPeakMiB": null, "evidence": "Unmeasured; 5B fp16 needs ComfyUI weight offload on a 12 GB card." },
   "licence": { "name": "Apache-2.0 (verify model card)", "url": "https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B" },
   "provider": { "maxDuration": 5, "resolutions": [[704, 480], [480, 704]], "fps": [24] },

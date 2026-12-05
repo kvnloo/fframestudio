@@ -243,7 +243,7 @@ cache reuse and byte-identical original project.json. See the retained [browser 
 and [visual/audio report](evidence/studio-look/studio-report.json).
 
 Twelve 1600×1000 screenshots plus reference/Studio and reference/Paper comparison sheets live in
-`/mnt/zer0models/project-artifacts/fframestudio/ui-compare/studio-look/`; they were visually inspected.
+`$FFS_ARTIFACTS_DIR/fframestudio/ui-compare/studio-look/` (a machine-local path set in `.env.local`); they were visually inspected.
 The ACP and browser test launchers now explicitly use `--no-config`; an earlier ACP launcher
 omission was discovered during this work. Final tests were checked to leave the existing shared
 bridge discovery file byte-identical. Do not restore a live bridge config from a captured test copy.

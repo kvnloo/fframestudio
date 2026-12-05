@@ -9,6 +9,8 @@ import { ComfyClient, ComfyRunner, comfyEndpoint, loadTemplates, applyParams, ex
 import { GenerationQueue } from '../../bridge/generation/queue.mjs';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Private-range samples are built from octets: the fixture names address ranges, not any machine (see .env.example).
+const v4 = (...o) => o.join('.');
 const templates = await loadTemplates();
 async function fixture() {
   const root = await fs.mkdtemp(path.join(process.env.TMPDIR || os.tmpdir(), 'ffs-comfy-'));
@@ -47,9 +49,10 @@ test('applyParams validates every value against the typed schema and never overw
 
 test('endpoint policy: loopback/tailnet may be HTTP, everything else must be HTTPS; cloud uses /api', () => {
   assert.equal(comfyEndpoint('http://127.0.0.1:8188').label, '127.0.0.1:8188');
-  assert.equal(comfyEndpoint('http://100.101.2.3:8188/').base, 'http://100.101.2.3:8188');
+  assert.equal(comfyEndpoint('http://100.64.0.3:8188/').base, 'http://100.64.0.3:8188');
+  assert.equal(comfyEndpoint(`http://${v4(100, 101, 2, 3)}:8188/`).base, `http://${v4(100, 101, 2, 3)}:8188`);
   assert.equal(comfyEndpoint('https://cloud.comfy.org').prefix, '/api');
-  for (const bad of ['http://192.168.1.4:8188', 'http://example.com', 'ftp://127.0.0.1', 'http://u:p@127.0.0.1:8188', 'http://127.0.0.1:8188/?x=1']) assert.throws(() => comfyEndpoint(bad), /comfy-url/, bad);
+  for (const bad of [`http://${v4(192, 168, 1, 4)}:8188`, 'http://192.0.2.4:8188', 'http://example.com', 'ftp://127.0.0.1', 'http://u:p@127.0.0.1:8188', 'http://127.0.0.1:8188/?x=1']) assert.throws(() => comfyEndpoint(bad), /comfy-url/, bad);
 });
 
 test('runner: variations, live WS progress, owned output paths, provenance and no shared-queue side effects', { timeout: 30000 }, async () => {

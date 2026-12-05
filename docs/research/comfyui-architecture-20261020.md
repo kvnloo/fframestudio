@@ -14,7 +14,7 @@ comfyui skills & unsloth"*.
 
 | Asset | Where | What we learned |
 | --- | --- | --- |
-| ComfyUI 0.30.0 (git `14b05228`, 2026-08-02), venv torch 2.13 cu130 | `<local>/comfyui` | Works on groot's RTX 3080 Ti. Not a service; launch as an owned process with isolated `--input/--output/--temp/--user-directory` and `--database-url sqlite:///:memory:` so the tree is never written. |
+| ComfyUI 0.30.0 (git `14b05228`, 2026-08-02), venv torch 2.13 cu130 | `<local>/comfyui` | Works on the GPU host's RTX 3080 Ti. Not a service; launch as an owned process with isolated `--input/--output/--temp/--user-directory` and `--database-url sqlite:///:memory:` so the tree is never written. |
 | Installed weights | `models/` | FLUX.2 Klein 4B / 9B fp8, Z-Image Turbo int8-convrot, SDXL base 1.0, Anima, ControlNet Union SDXL ProMax, RealESRGAN, SAM2.1, Depth-Anything-3 small; text encoders qwen_3_4b / qwen_3_06b; flux2 / qwen-image / z-image VAEs. **No video weights** (no Wan/LTX). |
 | Custom nodes | `custom_nodes/` | GGUF, TRELLIS2 (+ modly GGUF ext), controlnet aux/advanced, IPAdapter plus, KJNodes, SAM2, essentials, TiledDiffusion. |
 | 3080 Ti research harness + receipt | `<local>/home-offload/kvn/comfyui-3080ti-research/` | `run_comfy_case.py` renames node IDs per run to bust ComfyUI's cache (needed for honest repeat timing) and samples GPU/RAM. Receipt `fp8-sdpa-dynamic-refcache-off`: Klein 4B **edit** 1024², 20 steps, `--lowvram --reserve-vram 1.0`: **109 s wall, 11 624 MiB peak, 1.78 GB swap, host RAM floor 1.7 GB.** RAM, not VRAM, is the second bottleneck (qwen_3_4b TE is 8 GB). |
@@ -93,7 +93,7 @@ voice (Web Speech / local whisper / typed)     palette ⌘K      pane buttons   
                               ▼
                         ComfyClient: REST + WS (/prompt, /ws, /history, /view, /interrupt{prompt_id}, /queue delete)
                               ▼
-                 local ComfyUI on groot (owned process)  |  optional Comfy Cloud (/api, X-API-Key)
+                 local ComfyUI on GPU host (owned process)  |  optional Comfy Cloud (/api, X-API-Key)
 
  Video templates additionally appear as ordinary GenerationQueue providers (`comfy-<id>`),
  so the existing Generate tab, journal, provenance and insert-into-timeline work unchanged.
@@ -133,7 +133,7 @@ voice (Web Speech / local whisper / typed)     palette ⌘K      pane buttons   
    the Comfy Cloud MCP (search_templates / get_template_schema / get_prompting_guide) offline from
    the session; a new template enters the registry only by an owner-reviewed commit.
 
-### Provider catalog on groot (what the registry should grow into)
+### Provider catalog on the GPU host (what the registry should grow into)
 
 | Lane | Template(s) | State |
 | --- | --- | --- |
@@ -165,7 +165,7 @@ After a run ComfyUI keeps ~7.9 GiB resident. Policy:
 - **Batch lane (variations ×16, LoRA training, TRELLIS/Hunyuan 3D, Wan video):** a Kueue Job in
   ClusterQueue `z0` requesting `nvidia.com/gpu: 1` (the only GPU quota). The interactive
   ComfyUI must hold a matching *lease* or be stopped while a batch Job runs — K8s cannot see a host
-  process. Proposal: run ComfyUI itself as a Kueue-admitted Deployment-like Job on groot
+  process. Proposal: run ComfyUI itself as a Kueue-admitted Deployment-like Job on the GPU host
   (`gpu-rtx3080ti` flavor) so both lanes share one admission point.
 - Pre-flight in `probe()`: refuse to queue when free VRAM < template `minimumFreeMiB`
   (implemented for video providers; the pane shows free VRAM).

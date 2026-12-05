@@ -87,10 +87,10 @@ if (shots) await dp.screenshot({ path: join(shots, "byom-desktop.png") });
 // and the server answer from fixtures shaped like their documented JSON; the app's own requests run unchanged.
 const px = await browser.newContext({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true }), pp = await px.newPage();
 pp.on("pageerror", (e) => errs.push("plex: " + e.message));
-const SV = "https://10-0-0-9.x.plex.direct:32400", cors = { "access-control-allow-origin": "*" }, seen = [];
+const SV = "https://192-0-2-9.x.plex.direct:32400", cors = { "access-control-allow-origin": "*" }, seen = [];
 let polls = 0;
 await px.route("https://plex.tv/api/v2/pins**", (r) => (r.request().method() === "POST" ? r.fulfill({ status: 201, json: { id: 7, code: "abcd" }, headers: cors }) : r.fulfill({ json: { authToken: ++polls > 1 ? "ACCT" : null }, headers: cors })));
-await px.route("https://plex.tv/api/v2/resources**", (r) => r.fulfill({ json: [{ name: "Den", provides: "server", accessToken: "SRV", connections: [{ protocol: "http", uri: "http://10.0.0.9:32400", local: true }, { protocol: "https", uri: SV, local: true, relay: false }] }], headers: cors }));
+await px.route("https://plex.tv/api/v2/resources**", (r) => r.fulfill({ json: [{ name: "Den", provides: "server", accessToken: "SRV", connections: [{ protocol: "http", uri: "http://192.0.2.9:32400", local: true }, { protocol: "https", uri: SV, local: true, relay: false }] }], headers: cors }));
 await px.route(SV + "/**", (r) => {
   const u = new URL(r.request().url()); seen.push(u.pathname + " " + (r.request().headers()["x-plex-token"] ?? ""));
   const mc = (o) => r.fulfill({ json: { MediaContainer: o }, headers: cors });

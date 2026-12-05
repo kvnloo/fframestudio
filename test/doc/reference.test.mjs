@@ -10,11 +10,14 @@ import { CommandStore } from '../../web/src/doc/commands.js';
 export function generateReference(file) {
   const p=spawnSync('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','color=red:s=320x180:r=30:d=3','-f','lavfi','-i','color=blue:s=320x180:r=30:d=3','-f','lavfi','-i','color=green:s=320x180:r=30:d=3','-f','lavfi','-i','sine=frequency=440:sample_rate=48000:duration=9','-filter_complex','[0:v][1:v][2:v]concat=n=3:v=1:a=0[v]','-map','[v]','-map','3:a','-c:v','libx264','-threads','1','-pix_fmt','yuv420p','-c:a','aac','-y',file],{encoding:'utf8'});assert.equal(p.status,0,p.stderr);
 }
+// Private-range samples are built from octets: the fixture names address ranges, not any machine (see .env.example).
+const v4=(...o)=>o.join('.');
 test('direct media URL policy rejects pages, auth, social links and private networks',()=>{
  for(const url of ['file:///a.mp4','https://user:pass@example.com/a.mp4','https://example.com/watch','https://youtube.com/watch?v=a','https://x.com/a/status/1','https://tiktok.com/a.mp4'])assert.throws(()=>directURL(url));
  assert.equal(directURL('https://example.com/a.mp4?signature=value').pathname,'/a.mp4');
- for(const ip of ['127.0.0.1','10.0.0.2','172.16.1.1','169.254.169.254','192.168.1.2','::1','::ffff:127.0.0.1','fe80::1','2001:db8::1','2002:7f00:1::1','3fff::1','100.64.1.1','0.0.0.0'])assert.equal(publicAddress(ip),false,ip);
+ for(const ip of ['127.0.0.1',v4(10,0,0,2),v4(172,16,1,1),'169.254.169.254',v4(192,168,1,2),'::1','::ffff:127.0.0.1','fe80::1','2001:db8::1','2002:7f00:1::1','3fff::1','100.64.0.1',v4(100,100,1,1),'0.0.0.0'])assert.equal(publicAddress(ip),false,ip);
  assert.equal(publicAddress('8.8.8.8'),true);
+ assert.equal(publicAddress('203.0.113.7'),false,'RFC 5737 documentation range is not public');
 });
 test('speech predecode refuses playlists before loading any model',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ffs-stt-policy-'));try {

@@ -5,7 +5,7 @@
   "kind": "image",
   "model": "stabilityai/stable-diffusion-xl-base-1.0",
   "description": "Classic KSampler graph. Pairs with the installed ControlNet Union SDXL ProMax for later structure-locked variants.",
-  "vram": { "minimumFreeMiB": 7000, "measuredPeakMiB": null, "evidence": "Unmeasured on groot." },
+  "vram": { "minimumFreeMiB": 7000, "measuredPeakMiB": null, "evidence": "Unmeasured on the reference GPU host." },
   "licence": {
     "name": "CreativeML Open RAIL++-M",
     "url": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/blob/main/LICENSE.md"

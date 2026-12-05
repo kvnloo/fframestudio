@@ -29,7 +29,7 @@ assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("sa-aural
 await shot("2-connected");
 
 // 3. Unreachable address: the pane explains Tailscale / same Wi-Fi and offers the address box.
-await page.evaluate(async () => { const m = await window.__sa.aural(); m.useServer("https://nope.tail00000.ts.net:4317"); });
+await page.evaluate(async () => { const m = await window.__sa.aural(); m.useServer("https://nope.tailxxxx.ts.net:4317"); });
 await page.waitForFunction(() => /Can't reach/.test(document.querySelector("aside.aural")?.textContent ?? ""), null, { timeout: 30000 });
 const txt = await page.locator("aside.aural").textContent();
 assert.match(txt, /Tailscale/); assert.match(txt, /Wi.Fi/); assert.equal(await page.locator("aside.aural [data-addr]").count(), 1);
