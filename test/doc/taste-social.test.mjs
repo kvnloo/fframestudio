@@ -43,7 +43,7 @@ test('reject credentials, malformed hosts and overbroad imports before bridge tr
     v=>{v.provider='unknown';},
     v=>{v.collectionId='../bad';},
     v=>{v.items[0].url='http://www.youtube.com/watch?v=dQw4w9WgXcQ';},
-    v=>{v.items[0].url='https://foo:secret@www.youtube.com/watch?v=dQw4w9WgXcQ';},
+    v=>{v.items[0].url=Object.assign(new URL('https://www.youtube.com/watch?v=dQw4w9WgXcQ'),{username:'foo',password:'secret'}).href;},
     v=>{v.items[0].url='https://youtube.evil.test/watch?v=dQw4w9WgXcQ';},
     v=>{v.items[0].url='https://www.youtube.com/playlist?list=PL123';},
     v=>{v.items[0].tags=['</script>'];},

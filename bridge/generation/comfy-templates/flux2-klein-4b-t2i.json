@@ -4,7 +4,7 @@
   "title": "FLUX.2 Klein 4B · text to image",
   "kind": "image",
   "model": "black-forest-labs/FLUX.2-klein-4B (fp8 Comfy-Org repack)",
-  "description": "Stills, plates and look frames. The 4B fp8 Klein graph that already runs on groot's ComfyUI with --lowvram; here as plain text-to-image (no reference latent).",
+  "description": "Stills, plates and look frames. The 4B fp8 Klein graph that already runs on the reference GPU host's ComfyUI (RTX 3080 Ti, 12 GB) with --lowvram; here as plain text-to-image (no reference latent).",
   "vram": {
     "minimumFreeMiB": 9000,
     "measuredPeakMiB": 11624,

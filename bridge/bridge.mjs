@@ -12,6 +12,8 @@
 //  - agents run with cwd = --root (the project folder); /fs only reads and writes inside it
 //
 // Usage: fframestudio-bridge [--port 7878] [--root DIR] [--allow-origin URL]... [--token T]
+// Machine-specific settings come from the checkout's gitignored .env.local (see .env.example); load it first.
+import './env-local.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes, timingSafeEqual, createHash } from 'node:crypto';
 import fs from 'node:fs';

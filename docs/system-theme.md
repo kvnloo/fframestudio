@@ -72,4 +72,4 @@ The supplied theme fixtures and actual desktop palettes are covered by contrast 
 - `node tools/theme-evidence.mjs <verify-home>/fframestudio <output-dir>` copies the demo library and
   starts an owned private bridge with `--no-config --theme-home $HOME`; it never changes real palettes.
   The real Noctalia/wal editor and Workspace screenshots plus measured contrast/timings are saved in
-  `/mnt/zer0models/project-artifacts/fframestudio/ui-compare/system-theme/` on the qualification host.
+  `$FFS_ARTIFACTS_DIR/fframestudio/ui-compare/system-theme/` on the qualification host (set in `.env.local`).

@@ -1,9 +1,22 @@
 #!/usr/bin/env bash
 # Package, sign and install the Sound Atlas Samsung TV app, then launch it.
 # Uses the Tizen author profile from the Jellyfin sideload (~/src/jellyfin-tizen-sideload/LOG.md).
-# Usage: tools/sound-atlas-tv/install.sh [tv-ip]
+# Usage: tools/sound-atlas-tv/install.sh [tv-host]
+# The TV's address is machine-specific: pass it, export SOUND_ATLAS_TV_HOST, or set it in the checkout's
+# gitignored .env.local (see .env.example). The environment wins over the file.
 set -euo pipefail
-here=$(cd "$(dirname "$0")" && pwd); TV=${1:-192.168.1.29}; PROFILE=${TIZEN_PROFILE:-JellyfinTV}
+here=$(cd "$(dirname "$0")" && pwd)
+envfile=${FFS_ENV_FILE:-$here/../../.env.local}
+if [ -f "$envfile" ]; then
+  while IFS='=' read -r k v || [ -n "$k" ]; do
+    k=${k#export }; k=${k//[[:space:]]/}
+    case $k in SOUND_ATLAS_TV_HOST|TIZEN_PROFILE) ;; *) continue ;; esac
+    v=${v%%#*}; v=${v%"${v##*[![:space:]]}"}; v=${v#\"}; v=${v%\"}; v=${v#\'}; v=${v%\'}
+    if [ -z "${!k:-}" ]; then export "$k=$v"; fi
+  done < "$envfile"
+fi
+TV=${1:-${SOUND_ATLAS_TV_HOST:-}}; PROFILE=${TIZEN_PROFILE:-JellyfinTV}
+[ -n "$TV" ] || { echo "usage: $0 <tv-host>  (or set SOUND_ATLAS_TV_HOST in .env.local)" >&2; exit 2; }
 export PATH="$HOME/tizen-studio/tools/ide/bin:$HOME/tizen-studio/tools:$PATH"
 out=$(mktemp -d); cp "$here"/config.xml "$here"/index.html "$here"/main.js "$here"/style.css "$here"/icon.png "$out/"
 # The TV only accepts sdb from its developer-mode Host PC IP; a relay bound to this host's LAN address gets through.

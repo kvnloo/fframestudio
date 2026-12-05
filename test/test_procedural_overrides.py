@@ -46,7 +46,7 @@ class OverridesTest(unittest.TestCase):
         for rel, text in files.items():
             (self.src / rel).parent.mkdir(parents=True, exist_ok=True)
             (self.src / rel).write_text(text)
-        git = ["git", "-C", str(self.src), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+        git = ["git", "-C", str(self.src), "-c", "user.name=t", "-c", "user.email=t@example.com"]
         subprocess.run(git + ["init", "-q"], check=True)
         subprocess.run(git + ["add", "."], check=True)
         subprocess.run(git + ["commit", "-qm", "fixture"], check=True)

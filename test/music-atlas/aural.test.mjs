@@ -99,8 +99,8 @@ test("aural-local only runs allowlisted verbs and known soundscapes", async () =
 // --- bit-perfect: the native player's pure parts (tools/aural-local/native.mjs) ---------------------------------
 import { urlOk, pickSink, parseHwParams, verdict } from "../../tools/aural-local/native.mjs";
 test("native player only fetches songs from the site and the catalogue's hosts", () => {
-  for (const u of ["https://glide-music-picker.vercel.app/tracks/a.mp3", "https://glide-music-picker-abc123-kvnloos-projects.vercel.app/api/ccm?p=x", "https://incompetech.com/music/royalty-free/mp3-royaltyfree/x.mp3", "http://127.0.0.1:8787/tracks/a.mp3", "https://mbp.taila30dc.ts.net:8787/tracks/a.mp3"]) assert.ok(urlOk(u), u);
-  for (const u of ["file:///etc/passwd", "https://evil.example/x.mp3", "https://incompetech.com.evil.example/x.mp3", "https://user:pw@incompetech.com/x.mp3", "ytdl://x", "javascript:alert(1)", "lavfi://sine"]) assert.ok(!urlOk(u), u);
+  for (const u of ["https://glide-music-picker.vercel.app/tracks/a.mp3", "https://glide-music-picker-abc123-kvnloos-projects.vercel.app/api/ccm?p=x", "https://incompetech.com/music/royalty-free/mp3-royaltyfree/x.mp3", "http://127.0.0.1:8787/tracks/a.mp3", "https://host.tailxxxx.ts.net:8787/tracks/a.mp3"]) assert.ok(urlOk(u), u);
+  for (const u of ["file:///etc/passwd", "https://evil.example/x.mp3", "https://incompetech.com.evil.example/x.mp3", Object.assign(new URL("https://incompetech.com/x.mp3"), { username: "user", password: "pw" }).href, "ytdl://x", "javascript:alert(1)", "lavfi://sine"]) assert.ok(!urlOk(u), u);
 });
 test("native player plays to the DAC itself, never a DSP sink", () => {
   const list = [{ name: "effect_input.headphone_dsp" }, { name: "alsa_output.pci-0000_00_1f.3.analog-stereo" }, { name: "alsa_output.usb-Topping_DX5-00.HiFi__Headphones__sink" }];

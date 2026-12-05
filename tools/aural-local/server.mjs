@@ -33,7 +33,7 @@ const TS_BIN = process.env.AURAL_TAILSCALE_BIN ?? (MAC && existsSync("/Applicati
 const ORIGINS = new Set(["https://glide-music-picker.vercel.app", ...(process.env.AURAL_ORIGINS ?? "").split(",").map((s) => s.trim()).filter(Boolean)]);
 const localOrigin = (o) => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(o)
   || /^https:\/\/glide-music-picker-[a-z0-9]+-kvnloos-projects\.vercel\.app$/.test(o); // the site's preview deploys
-// This machine's tailnet name ("groot.tail1234.ts.net"), or "" without Tailscale.
+// This machine's tailnet name ("<host>.tailxxxx.ts.net"), or "" without Tailscale.
 const TAILNET = process.env.AURAL_TAILSCALE === "0" ? "" : (() => {
   try { return JSON.parse(execFileSync(TS_BIN, ["status", "--self", "--json"], { encoding: "utf8", timeout: 3000, stdio: ["ignore", "pipe", "ignore"] })).Self?.DNSName?.replace(/\.$/, "") ?? ""; } catch { return ""; }
 })();
