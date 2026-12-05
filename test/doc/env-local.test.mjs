@@ -17,10 +17,10 @@ test('.env.local fills only unset keys; the environment wins', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ffs-env-'));
   try {
     const f = path.join(dir, '.env.local');
-    fs.writeFileSync(f, 'FFS_COMFY_URL=http://192.0.2.5:8188\nFFS_GEN_MODEL_DIR=/home/user/models\n');
-    const env = { FFS_GEN_MODEL_DIR: '/home/user/other' };
+    fs.writeFileSync(f, 'FFS_COMFY_URL=http://192.0.2.5:8188\nFFS_GEN_MODEL_DIR=<local>/models\n');
+    const env = { FFS_GEN_MODEL_DIR: '<local>/other' };
     assert.deepEqual(loadEnvLocal(f, env), { FFS_COMFY_URL: 'http://192.0.2.5:8188' });
-    assert.equal(env.FFS_GEN_MODEL_DIR, '/home/user/other');
+    assert.equal(env.FFS_GEN_MODEL_DIR, '<local>/other');
     assert.deepEqual(loadEnvLocal(path.join(dir, 'missing'), {}), {});
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
