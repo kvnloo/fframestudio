@@ -4,6 +4,7 @@
 // the inside, fast on the outside, so BPM reads as distance from the centre.
 import { FEELS, FAMILIES, FAMILY_TINT, feelById, shade } from "./taxonomy.js";
 import { pose, seedOf, tuft, tuftOf, zoomDamp } from "./dance.js";
+import { radialLayout } from "./engine/core/layout.js";
 
 const ROWS = 7, SPACING = 15, GAP_FEEL = 5, GAP_STYLE = 1.4, DOT = 4.4;
 const TAU = Math.PI * 2;
@@ -13,59 +14,39 @@ if (C2D && !C2D.roundRect) C2D.roundRect = function (x, y, w, h, r) { r = Math.m
 const easeIO = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 const easeOutBack = (x) => { const c = 1.4; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reduced = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
 
 // `org` (sound.js organise) swaps ring 1 for a measurement (Camelot number, tempo band...), with its
-// own sub-rings; null keeps the feel taxonomy. Leaves keep their track id either way, so switching
-// organisation morphs every dot to its new wedge.
+// own sub-rings; null keeps the feel taxonomy. Delegates geometry to canonical radial-atlas core/layout.js
+// while preserving Sound Atlas's exact feel/family/style node aliases and bit-identical coordinates.
+const FEEL_RANK = Object.fromEntries(FEELS.map((F, i) => [F.id, i]));
+const FAM_RANK = Object.fromEntries(FAMILIES.map((Fa, i) => [Fa.id, i]));
+const FAM_META = Object.fromEntries(FAMILIES.map((Fa) => [Fa.id, { name: Fa.name, styles: Object.fromEntries(Fa.styles.map(([sid, sname], i) => [sid, { name: sname, i }])) }]));
+
 export function layout(tracks, org = null) {
-  const root = { id: "root", level: 0, name: "Sound Atlas", children: [], a: 0, x: 0, y: 0 };
-  const byId = new Map([["root", root]]);
-  const node = (id, level, name, parent, extra) => {
-    let n = byId.get(id);
-    if (!n) { n = { id, level, name, parent, children: [], ...extra }; byId.set(id, n); parent.children.push(n); }
-    return n;
-  };
-  const groups = new Map();
-  const keyOf = org ? (t) => { const [a, b] = org.path(t); return `${org.of(t)}|${a[0]}|${b[0]}`; } : (t) => `${t.feel}|${t.family}|${t.style}`;
-  for (const t of tracks) { const k = keyOf(t); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); }
-  const styles = [];
-  const add = (top, topName, l2, l2name, l3, l3name, list, tint) => {
-    const fn = node("f:" + top, 1, topName, root, { feel: top });
-    const fa = node(`a:${top}:${l2}`, 2, l2name, fn, { feel: top, family: l2, tint });
-    const st = node(`s:${top}:${l2}:${l3}`, 3, l3name, fa, { feel: top, family: l2, style: l3, tint });
-    list.sort((a, b) => (a.bpm ?? 999) - (b.bpm ?? 999) || a.title.localeCompare(b.title));
-    st.tracks = list; styles.push(st);
-  };
-  if (org) {
-    const rows = [...groups.values()].map((list) => { const t = list[0], [a, b] = org.path(t), G = org.byId[org.of(t)]; return { G, a, b, list }; });
-    rows.sort((x, y) => x.G.i - y.G.i || x.a[2] - y.a[2] || String(x.a[0]).localeCompare(y.a[0]) || x.b[2] - y.b[2] || String(x.b[0]).localeCompare(y.b[0]));
-    for (const r of rows) add(r.G.id, r.G.name, r.a[0], r.a[1], r.b[0], r.b[1], r.list, r.a[3]);
-  } else for (const F of FEELS) for (const Fa of FAMILIES) for (const [sid, sname] of Fa.styles) {
-    const list = groups.get(`${F.id}|${Fa.id}|${sid}`);
-    if (list) add(F.id, F.name, Fa.id, Fa.name, sid, sname, list, FAMILY_TINT[Fa.id]);
+  const pathOf = org
+    ? (t) => { const G = org.byId[org.of(t)], [a, b] = org.path(t); return [[G.id, G.name, G.i], a, b]; }
+    : (t) => {
+        const F = feelById[t.feel], fm = FAM_META[t.family], sm = fm?.styles[t.style];
+        return [
+          [t.feel, F?.name ?? t.feel, FEEL_RANK[t.feel] ?? 99],
+          [t.family, fm?.name ?? t.family, FAM_RANK[t.family] ?? 99, FAMILY_TINT[t.family]],
+          [t.style, sm?.name ?? t.style, sm?.i ?? 99],
+        ];
+      };
+  const g = radialLayout(tracks, {
+    title: "Sound Atlas",
+    rows: ROWS, spacing: SPACING, gapTop: GAP_FEEL, gapMid: GAP_STYLE, minR: 240, share: "count",
+    pathOf,
+    leafOrder: (a, b) => (a.bpm ?? 999) - (b.bpm ?? 999) || a.title.localeCompare(b.title),
+  });
+  for (const n of g.byId.values()) {
+    if (n.top != null) n.feel = n.top;
+    if (n.mid != null) n.family = n.mid;
+    if (n.group != null) n.style = n.group;
+    if (n.items) n.tracks = n.items;
   }
-  let slots = 0, last = null;
-  for (const st of styles) { st.cols = Math.max(1, Math.ceil(st.tracks.length / ROWS)); slots += st.cols + (st.feel !== last ? GAP_FEEL : GAP_STYLE); last = st.feel; }
-  const step = TAU / Math.max(slots, 1);
-  const R4 = Math.max(240, (slots * SPACING) / TAU);
-  const radii = [0, R4 * 0.3, R4 * 0.55, R4 * 0.8, R4];
-  const leaves = [];
-  let slot = 0; last = null;
-  for (const st of styles) {
-    slot += st.feel !== last ? GAP_FEEL : GAP_STYLE; last = st.feel;
-    st.a0 = -Math.PI / 2 + slot * step; st.a1 = st.a0 + (st.cols - 1) * step;
-    st.tracks.forEach((t, k) => {
-      const row = Math.floor(k / st.cols), col = k % st.cols, a = st.a0 + col * step, r = R4 + 14 + row * SPACING * 0.92;
-      const leaf = { id: t.id, level: 4, name: t.title, t, parent: st, children: [], feel: st.feel, tint: st.tint, a, r, x: Math.cos(a) * r, y: Math.sin(a) * r };
-      byId.set(t.id, leaf); st.children.push(leaf); leaves.push(leaf);
-    });
-    st.rm = R4 + 14 + (Math.ceil(st.tracks.length / st.cols) - 1) * SPACING * 0.46; // the tuft's middle row: it spreads about this
-    slot += st.cols;
-  }
-  const angle = (n) => (n.level === 4 ? n.a : n.level === 3 ? (n.a0 + n.a1) / 2 : (angle(n.children[0]) + angle(n.children[n.children.length - 1])) / 2);
-  for (const n of byId.values()) if (n.level > 0 && n.level < 4) { n.a = angle(n); n.x = Math.cos(n.a) * radii[n.level]; n.y = Math.sin(n.a) * radii[n.level]; }
-  return { root, byId, leaves, styles, R4, radii, step, outer: R4 + 14 + ROWS * SPACING, colors: org?.byId ?? null };
+  return { root: g.root, byId: g.byId, leaves: g.leaves, styles: g.wedges, R4: g.R4, radii: g.radii, step: g.step, outer: g.outer, colors: org?.byId ?? null };
 }
 
 // A TV's dancing tracks on the GPU: each dot's undanced position, radius, seed, colour and group upload once per dot
@@ -149,7 +130,7 @@ void main() {
 // The ground and its vignette glow are the canvas element's CSS background (rewritten only when the camera moves), so a
 // dancing frame clears instead of filling ~3.5M device px twice before the first dot. Perf climb round 2 (Boat UHD 620,
 // 8 reps): dance 1% low 66.7 -> 33.4 ms, 0.1% low 83.3 -> 50 ms, 35 -> 56 fps, same pixels. ?c=nocssbg restores the fills.
-const CSSBG = !new URLSearchParams(location.search).get("c")?.split(",").includes("nocssbg");
+const CSSBG = !new URLSearchParams(globalThis.location?.search ?? "").get("c")?.split(",").includes("nocssbg");
 export function createAtlas({ canvas, region, onTap, onDown, onCamera, onHold, onDetent, onFeel, onLayer, lite = false }) {
   // Two layers: `layer` caches the static atlas (bands, edges, dots, nodes, labels) and is only
   // redrawn when the camera, data or an animation changes it; playback then costs one blit plus

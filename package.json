@@ -35,5 +35,8 @@
     "esbuild": "^0.25.0",
     "playwright": "^1.64.1"
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "dependencies": {
+    "atlas-engine": "github:kvnloo/radial-atlas#3e9ba239bfdef716ce18d69b102ce276102ee29b"
+  }
 }

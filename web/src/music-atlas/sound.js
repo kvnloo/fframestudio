@@ -2,6 +2,9 @@
 // tracks sound alike. Values are shown as catalogue percentiles because "bright" only means
 // something next to everything else; neighbours blend CLAP timbre with tempo, key and texture,
 // so a creator can follow a sound across feels instead of staying inside one wedge.
+import { RAMPS as ENGINE_RAMPS, ramp, quant as q } from "./engine/core/color.js";
+import { grid as beatGrid } from "./engine/core/beats.js";
+
 const DIM = 512;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -70,9 +73,8 @@ export function beatAt(t, track) {
   const B = track?.bt;
   if (B) return beatOn(B, t);
   if (B === undefined) wantBeats(track);
-  const b = track?.f?.beat, len = 60 / (b?.bpm || bpmOf(track) || 100);
-  const n = (t - (b?.down ?? 0)) / len, i = Math.floor(n), pos = ((i % 16) + 16) % 16;
-  return { ph: n - i, i, len, acc: pos === 0 ? 1 : pos % 4 === 0 ? 0.7 : pos % 2 === 0 ? 0.45 : 0.28 };
+  const b = track?.f?.beat;
+  return beatGrid(t, { bpm: b?.bpm || bpmOf(track) || 100, down: b?.down ?? 0 });
 }
 
 // Layout in tools/music-beats.py: "SAB1", u16 beats, u16 frames, u8 fps, u8 channels, u16 0, then
@@ -204,13 +206,10 @@ function why(t, r) {
   return out.slice(0, 3).join(" · ");
 }
 
-// --- lenses: recolour the atlas by a measurement ---------------------------------------------------
-// Colours are quantised so the renderer still batches dots into a handful of paths.
-const ramp = (stops, x) => { x = clamp(x, 0, 1) * (stops.length - 1); const i = Math.min(stops.length - 2, Math.floor(x)), k = x - i; const a = stops[i], b = stops[i + 1]; return `rgb(${a.map((v, j) => Math.round(v + (b[j] - v) * k)).join(",")})`; };
-const q = (x) => Math.round(clamp(x, 0, 1) * 10) / 10;
-const COOL_WARM = [[64, 120, 220], [95, 211, 220], [236, 232, 223], [244, 178, 90], [234, 92, 84]];
-const DARK_LIGHT = [[110, 70, 40], [196, 132, 60], [240, 214, 150], [220, 246, 255]];
-const QUIET_LOUD = [[70, 92, 110], [95, 211, 220], [255, 214, 102], [255, 110, 150]];
+// --- lenses: recolour the atlas by a measurement (ramps & quantisation from canonical radial-atlas core/color.js) --
+const COOL_WARM = ENGINE_RAMPS.coolWarm;
+const DARK_LIGHT = ENGINE_RAMPS.darkLight;
+const QUIET_LOUD = ENGINE_RAMPS.quietLoud;
 export const LENSES = [
   { id: "feel", name: "Emotions" },
   { id: "key", name: "Key", legend: "Camelot wheel · A minor, B major", color: (t) => { const c = cam(t.f?.camelot); return c ? `hsl(${(c.n - 1) * 30},${c.l === "B" ? 70 : 55}%,${c.l === "B" ? 66 : 52}%)` : null; } },
