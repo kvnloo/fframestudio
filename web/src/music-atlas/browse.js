@@ -1,10 +1,11 @@
 // Browse like any music app: artists, albums, genres and what you played lately. Built from whatever the
 // search and filters keep, so "Artists" under a Calm filter lists the calm artists. Pure: app.js renders.
 import { familyById, styleName } from "./taxonomy.js";
+import { keyOf, remember, shuffled } from "./engine/core/browse.js";
+export { keyOf, remember, shuffled };
 
 export const MODES = [["feel", "Feels"], ["artists", "Artists"], ["albums", "Albums"], ["genres", "Genres"], ["recent", "Recent"]];
 const songs = (n) => `${n} song${n === 1 ? "" : "s"}`;
-export const keyOf = (s) => String(s ?? "").trim().toLowerCase().replace(/^the\s+/, "");
 const fold = keyOf;
 const byName = (a, b) => fold(a.name).localeCompare(fold(b.name));
 // "A, B", "A; B", "A feat. B" credit each artist; "A & B" stays one act (Simon & Garfunkel).
@@ -59,7 +60,4 @@ export function detail(open, tracks) {
   return null;
 }
 
-// Recently played: newest first, no repeats, kept on this device.
-export function remember(list, id, max = 60) { return [id, ...list.filter((x) => x !== id)].slice(0, max); }
-
-export function shuffled(ids, rand = Math.random) { const a = [...ids]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+// Recently played & Fisher-Yates shuffle are imported from canonical radial-atlas core/browse.js.

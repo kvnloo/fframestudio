@@ -21,14 +21,14 @@
 // Tonality: warm bands swell on the kick; bright bands quiver on the hats on a light, fast tuft.
 // Density: sparse bands pulse once a bar, congested ones on every 16th.
 // Soundstage: each beat opens a band's tuft by how wide its stereo image is: wide rows space apart, mono bunches.
+import { att, TUFT, tuft, zoomDamp, seedOf } from "./engine/core/motion.js";
+export { TUFT, tuft, zoomDamp, seedOf };
+
 export const REST = Object.freeze({ k: 1, da: 0, spread: 0, hop: 0, jit: 0, tw: 0, open: 0 });
 
 const TAU = Math.PI * 2;
 const hit = (x, d) => Math.exp(-x * d); // envelope of an event x (0..1) of the way through its slot
 const frac = (x) => x - Math.floor(x);
-const smooth = (x) => x * x * (3 - 2 * x);
-// Beat-locked envelope with an attack: rises over A beats (smoothstep) to peak exactly at phase 0, then decays.
-const att = (ph, A, d) => { const p = frac(ph + A); return p < A ? smooth(p / A) : Math.exp(-(p - A) * d); };
 const attOf = (tune) => (0.045 * (tune.bpm > 0 ? tune.bpm : 100)) / 60; // 45 ms in beats
 const TEMPO_MID = { slow: 75, mid: 102, up: 125, fast: 147, rush: 175 };
 const TEMPO_LO = { slow: 0, mid: 90, up: 115, fast: 135, rush: 160 }, TEMPO_HI = { slow: 90, mid: 115, up: 135, fast: 160, rush: 999 };
@@ -46,14 +46,7 @@ export function tempoPerBar(gid, bpm) {
   return d >= 0 ? Math.min(16, 4 * 2 ** d) : Math.max(1, 4 / 2 ** -d);
 }
 
-// Zoom settle. Dance offsets are in world px, so on screen they grow with the zoom scale s; damping by
-// (fit/s)^1.5 makes on-screen motion shrink as you zoom in from the whole-map view (scale `fit`),
-// and a final fade from 0.95 (styles legible) leaves it still by 2.6 (the leaf detent), titles readable.
-export const zoomDamp = (s, fit = 0.12) => {
-  if (s <= fit) return 1;
-  const fade = s <= 0.95 ? 1 : Math.max(0, 1 - Math.log(s / 0.95) / Math.log(2.6 / 0.95));
-  return (fit / s) ** 1.5 * fade;
-};
+// Zoom settle is imported from canonical radial-atlas core/motion.js.
 
 // lens: sort id ("feel", "key", "tempo", "bright", "busy", "width"); gid: ring-1 group id;
 // gi: its band index (0 = low end of the scale); pos: beats since the downbeat (fractional);
@@ -99,14 +92,8 @@ export function pose(lens, gid, gi, pos, tune = {}) {
   return { ...REST, k: 1 + 0.03 * kick };
 }
 
-// Tufts: the tracks at the end of an arm ride on springy stalks from its tip (the style node), so they carry
-// momentum instead of moving rigidly with the arm. Per group, a damped spring chases the arm's radial scale k and
-// sway da. The arm thrusts out: the tuft lags and bunches. The arm stops: the tuft flies on and its stalks stretch,
-// so the balls space out (spread > 0: rows apart about the band's middle, columns apart about the stalk), then the
-// spring pulls them back. Swinging through a sway fans them too. The spring is tuned to the tempo (its overshoot
-// lands on the 16th after the beat at any bpm) and to the group's meaning (tuftOf): fired up snaps, joyful rings,
-// sad drags and never bounces, tense quivers. Fixed 4 ms substeps keep it the same at 30, 60 or 120 fps.
-export const TUFT = Object.freeze({ hz: 2.2, zeta: 0.32, gain: 14 });
+// Tufts spring & stable seedOf are imported from canonical radial-atlas core/motion.js;
+// FEEL_TUFT & tuftOf stay here as Sound Atlas's emotion/music spring vocabulary.
 const FEEL_TUFT = { drive: [1.3, 0.6], lift: [1, 0.25], play: [1.6, 0.2], groove: [0.8, 0.4], calm: [0.5, 0.8], wonder: [0.4, 0.6], sad: [0.5, 1], shadow: [2.5, 0.1] };
 export function tuftOf(lens, gid, gi, bpm) {
   const base = Math.min(3.6, Math.max(1.2, (1.32 * (bpm > 0 ? bpm : 100)) / 60));
@@ -114,17 +101,3 @@ export function tuftOf(lens, gid, gi, bpm) {
   if (lens === "bright") { const v = Math.max(0, Math.min(1, gi / 4)); return { hz: base * (0.7 + 1.8 * v), zeta: 0.45 - 0.3 * v }; }
   return { hz: base, zeta: TUFT.zeta };
 }
-export function tuft(s, k, da, dt, hz = TUFT.hz, zeta = TUFT.zeta) {
-  if (!s) return { y: k, v: 0, a: da, va: 0, spread: 0 };
-  const w = TAU * hz, c = 2 * zeta * w, t = Math.min(Math.max(dt, 0), 0.1), n = Math.ceil(t / 0.004), h = n ? t / n : 0;
-  for (let j = 0; j < n; j++) { // semi-implicit Euler: stable for w*h < 2 (here <= 0.25)
-    s.v += (w * w * (k - s.y) - c * s.v) * h; s.y += s.v * h;
-    s.va += (w * w * (da - s.a) - c * s.va) * h; s.a += s.va * h;
-  }
-  const e = TUFT.gain * (s.y - k); // stalks are cords: they stretch freely but barely push, so bunching is half as strong
-  s.spread = Math.max(-0.3, Math.min(1, (e < 0 ? e / 2 : e) + 6 * Math.abs(s.a - da)));
-  return s;
-}
-
-// Stable per-dot seed in [0,1) from a track id.
-export function seedOf(id) { let h = 2166136261; for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619); return (h >>> 0) / 4294967296; }

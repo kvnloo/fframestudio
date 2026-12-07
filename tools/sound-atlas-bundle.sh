@@ -6,8 +6,9 @@
 set -euo pipefail
 cat_dir=${1:?catalog dir}; out=${2:?out dir}; tracks=${3:-}
 here=$(cd "$(dirname "$0")/.." && pwd)
-mkdir -p "$out/src/music-atlas" "$out/fonts"
+mkdir -p "$out/src/music-atlas/engine" "$out/fonts"
 cp "$here"/web/src/music-atlas/*.{js,css} "$out/src/music-atlas/"
+cp -rL "$here"/web/src/music-atlas/engine/{core,ui} "$out/src/music-atlas/engine/"
 cp "$here"/web/fonts/{ArchivoBlack-Regular,InstrumentSans-Regular,InstrumentSans-Bold,InstrumentSerif-Italic,IBMPlexMono-Regular}.ttf "$here"/web/fonts/*OFL.txt "$out/fonts/"
 # Deployed at the site root with pretty paths (/song/…, /room/…): <base href="/"> keeps every relative URL on the root.
 sed -e 's#\.\./src/#./src/#g' -e 's#\.\./fonts/#./fonts/#g' -e 's#<head>#<head>\n<base href="/" />#' "$here/web/labs/sound-atlas.html" > "$out/index.html"
