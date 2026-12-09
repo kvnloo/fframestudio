@@ -154,6 +154,10 @@ try {
   await browser?.close(); bridge?.kill('SIGTERM'); fs.rmSync(HOME, { recursive: true, force: true });
   report.finished = new Date().toISOString(); report.ok = report.journeys.every((j) => j.ok);
   fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 2));
+  // Dual-viewport receipt, derived only from the theme journeys that really ran (desktop 1440x900 and phone 390x780).
+  const vp = (tag) => report.journeys.filter((j) => j.name.includes(`· ${tag}:`));
+  const pass = (tag) => vp(tag).length === 2 && vp(tag).every((j) => j.ok);
+  fs.writeFileSync(path.join(OUT, 'ui-gate-receipt.json'), JSON.stringify({ status: pass('desktop') && pass('phone') ? 'PASS' : 'FAIL', viewports: { desktop: { size: '1440x900', ok: pass('desktop') }, mobile: { size: '390x780', ok: pass('phone') } }, themes: ['studio', 'paper'], checks: ['no horizontal overflow', 'no broken images', 'mode switch not clipped', 'touch targets'], source: 'test/storyboard-journey.mjs' }, null, 2));
   console.log(`${report.ok ? 'OK' : 'FAILED'} ${report.journeys.filter((j) => j.ok).length}/${report.journeys.length} -> ${OUT}/report.json`);
   process.exit(report.ok ? 0 : 1);
 }
