@@ -1,6 +1,7 @@
 import { request, isLocal, createProject } from './host.js';
 import { recreateReference, unanalysedReference } from './recreate.js';
 import { fpsOf, textOf } from './doc/project.js';
+import { fromAnalysis, FILE as STORYBOARD_FILE } from './storyboard-schema.js';
 const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export class ReferenceDesk {
   constructor(editor = null) {
@@ -77,7 +78,7 @@ export class ReferenceDesk {
     for(const shot of a.shots) {
       const row=document.createElement('button');row.className='reference-shot';row.dataset.referenceShot=shot.index;
       row.innerHTML=`<img alt="Evidence midpoint for detected shot ${shot.index}"><span><b>${shot.index} · ${shot.start.toFixed(2)}–${shot.end.toFixed(2)} s</b><br>${shot.duration.toFixed(2)} s${shot.audio ? ' · RMS '+shot.audio.rmsDb+' dBFS' : ''} · detected · confidence ${shot.confidence===null?'n/a (opening)':shot.confidence}<br>${shot.palette.map(p=>`<i style="background:${esc(p.color)}" title="${esc(p.color)}"></i>`).join('')}</span>`;
-      row.querySelector('img').src=this.objectURL(await this.blob('/reference/media?id='+this.ref.id+'&name='+shot.keyframe));
+      const keyframe=await this.blob('/reference/media?id='+this.ref.id+'&name='+shot.keyframe);(this.keyframes??={})[shot.index]=keyframe;row.querySelector('img').src=this.objectURL(keyframe);
       row.onclick=()=>{this.original.currentTime=shot.start;this.editor?.seek(shot.startFrame);};host.querySelector('.reference-shots').append(row);
     }
     if(a.audio) { const p=document.createElement('p');p.textContent=a.audio.method+' · onset candidates (s): '+a.audio.onsets.slice(0,30).join(', ');host.append(p); }
@@ -85,6 +86,9 @@ export class ReferenceDesk {
   async recreate() {
     const id='recreated-'+crypto.randomUUID(),doc=recreateReference(this.analysis,{id,source:this.ref.source});
     const files=[{path:'source.mp4',blob:this.file}];
+    // Zero-config storyboard: shot boundaries -> beats, palette -> colour script, audio RMS -> pacing. Editable in storyboard.json.
+    const frames={};for(const [index,blob] of Object.entries(this.keyframes||{})){frames[index]=`storyboard_frames/s${index}.jpg`;files.push({path:frames[index],blob});}
+    files.push({path:STORYBOARD_FILE,blob:new Blob([JSON.stringify(fromAnalysis(this.analysis,{id,title:doc.title,frames}),null,1)],{type:'application/json'})});
     await createProject(doc,files);this.status.textContent='Saved editable approximation · opening project';
     this.panel.close();location.hash='#/p/'+id;
   }

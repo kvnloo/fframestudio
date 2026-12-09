@@ -66,6 +66,7 @@ When you change a feature, update its file and the matching journey in `test/ver
 | Studio film desk | [studio.md](./studio.md) | `studio: themes, slate tabs, loops and screening room`; additional `tools/verify-studio.mjs` visual/audio proof |
 | Generate shot | [generation.md](./generation.md) | `generate: fake provider -> job -> insert -> undo -> reopen` |
 | Library | [library.md](./library.md) | `library: open link, demo project listed` |
+| Storyboard mode | [storyboard-mode.md](./storyboard-mode.md) | `library card -> #/storyboard/<id>` (`npm run verify:storyboard`) |
 | Project player | [project-player.md](./project-player.md) | `project: plays and seeks by shot` |
 | System theme | [system-theme.md](./system-theme.md) | `system theme: follows and live-updates` |
 | Shot edits | [shot-edits.md](./shot-edits.md) | `edit: shot title saves and survives reload` |
