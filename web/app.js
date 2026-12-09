@@ -21,6 +21,7 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('o
 
 async function libraryAction(action, project) {
   if (action === 'open-project') location.hash = '#/p/' + project.id;
+  if (action === 'open-storyboard') location.hash = '#/storyboard/' + project.id;
   if (action === 'reveal-path') {
     const file = await api.read(`projects/${project.id}/project.json`);
     const doc = JSON.parse(file.content);
@@ -39,6 +40,7 @@ new ContextMenu((target) => {
     if (!project) return null;
     return { label: 'Project actions', invoker: card, items: [
       { id: 'open-project', label: 'Open project', run: () => libraryAction('open-project', project) },
+      { id: 'open-storyboard', label: 'Open storyboard', run: () => libraryAction('open-storyboard', project) },
       { id: 'reveal-path', label: 'Reveal path · copy source', run: () => libraryAction('reveal-path', project) },
     ] };
   }
@@ -59,14 +61,17 @@ async function boot() {
   if(host.isRemote()){const b=document.createElement('button');b.className='pill';b.textContent='Disconnect';b.onclick=host.disconnectBridge;$('#bridge').append(b);}
   initSystemTheme();
   api.events(e=>{if(typeof e.path !== 'string')return;EDITOR?.external(e.path).catch(err=>{console.error(err.stack);toast(err.message);});if(e.path==='projects/library.json')loadLib();});
-  addEventListener('hashchange',route);if(location.hash.startsWith('#/p/')){loadLib();await route();}else{await loadLib();route();}
+  addEventListener('hashchange',route);if(/^#\/(p|storyboard)\//.test(location.hash)){loadLib();await route();}else{await loadLib();route();}
   api.agents().then(r=>{AGENTS=r.agents;renderAssistant($('#assistant-slot'));}).catch(()=>{});
 }
 async function loadLib() { LIB = await host.library(); }
 
 function route() {
   const m = location.hash.match(/^#\/p\/([\w.-]+)/);
-  if (m) return showProject(m[1]);
+  if (m) { STORYBOARD?.destroy(); STORYBOARD = null; return showProject(m[1]); }
+  const sm = location.hash.match(/^#\/storyboard\/([\w.-]+)/);
+  if (sm) return showStoryboard(sm[1]);
+  STORYBOARD?.destroy(); STORYBOARD = null;
   if(EDITOR?.dirty&&!confirm('Leave unsaved edits?')){location.hash='#/p/'+EDITOR.doc.id;return;}EDITOR?.destroy();EDITOR=null;CUR=null;$('#crumbs').innerHTML='';showLibrary();
 }
 
@@ -90,7 +95,8 @@ function showLibrary() {
     <a id="component-lab" class="pill" href="/app/labs/video-styles.html" target="_blank" rel="noopener noreferrer">Video style components ↗</a><div class="chips"><button class="pill ${!TAG ? 'on' : ''}" data-tag="">all</button>${tags.map((t) => `<button class="pill ${TAG === t ? 'on' : ''}" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>
   <div class="grid">${shown.map((p,index) => `<a data-project="${esc(p.id)}" data-colour="${colourSlot(p.kind)}" class="card brk" href="#/p/${esc(p.id)}"><div class="pv">${p.poster ? `<img src="${esc(host.libraryPoster(p.poster))}" loading="lazy" alt="">` : '<div class="none">no render yet</div>'}<span class="poster-index">CUT ${String(index+1).padStart(2,'0')} / ${esc(p.kind)}</span><span class="rt">RUNTIME ${fmt(p.duration_s)}</span></div>
     <div class="tx"><div class="t">${esc(p.title)}</div><div class="m"><span class="kind-chip">${esc(p.kind)}</span><span>${p.shots} shots</span><span>${p.renders} render${p.renders === 1 ? '' : 's'}</span><span>${(p.tags || []).map(esc).join(' · ')}</span></div>
-    <div class="strip">${Array.from({ length: Math.min(40, p.shots || 1) }, () => '<i></i>').join('')}</div></div></a>`).join('')}</div>`;
+    <div class="strip">${Array.from({ length: Math.min(40, p.shots || 1) }, () => '<i></i>').join('')}</div>
+    <div class="card-actions"><button type="button" class="pill sb-card-pill" data-storyboard="${esc(p.id)}" data-has-storyboard="${p.hasStoryboard ? 1 : 0}" aria-label="Open storyboard for ${esc(p.title)}">Storyboard</button></div></div></a>`).join('')}</div>`;
   if (host.isLocal()) mountFolderControls();
   if (document.querySelector('meta[name="ffs-hosted"]')) mountExamples();
   const importButton=document.createElement('button');importButton.className='pill';importButton.id='import-reference';importButton.textContent='Import reference';document.querySelector('.libhead').append(importButton);
@@ -104,6 +110,8 @@ function showLibrary() {
   $('#library-theme').onchange=e=>{settings.theme=e.target.value;storage.setItem('ffs.settings',JSON.stringify(settings));applyLibraryTheme();};
   $$('[data-tag]').forEach((b) => (b.onclick = () => { TAG = b.dataset.tag; showLibrary(); }));
   $$('.card').forEach((card) => (card.onclick = (event) => {
+    const sb = event.target.closest('[data-storyboard]');
+    if (sb) { event.preventDefault(); location.hash = '#/storyboard/' + sb.dataset.storyboard; return; }
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     libraryAction('open-project', LIB.projects.find((p) => p.id === card.dataset.project)).catch((error) => toast(error.message));
@@ -152,7 +160,49 @@ async function showProject(id){
  EDITOR=new Editor($('#view'),{api,toast,onChange:d=>{CUR={...d,__abs:j.absolute};},assistant:renderAssistant});
  await EDITOR.open(j.content,j.absolute);window.ffs=EDITOR;
  if (document.querySelector('meta[name="ffs-hosted"]')) window.scrollTo({top:0,left:0,behavior:'instant'});
- $('#crumbs').innerHTML=`<a href="#/">library</a> / <span title="${esc(CUR.title)}">${esc(CUR.title)}</span>`;
+ crumbs(id, CUR.title, 'workspace');
+}
+// Workspace <-> Storyboard switch, shown beside the project name in the header.
+function crumbs(id, title, active) {
+  const link = (key, label, href) => `<a class="pill sb-ws-link ${active === key ? 'on' : ''}" data-mode-switch="${key}" href="${href}" ${active === key ? 'aria-current="page"' : ''}>${label}</a>`;
+  $('#crumbs').innerHTML = `<a href="#/">library</a> / <span title="${esc(title)}">${esc(title)}</span><span class="sb-ws-toggle" role="group" aria-label="Project view">${link('workspace', 'Workspace', '#/p/' + esc(id))}${link('storyboard', 'Storyboard', '#/storyboard/' + esc(id))}</span>`;
+}
+/* ---------------- storyboard ---------------- */
+let STORYBOARD = null, SB_OPENING = 0;
+async function showStoryboard(id) {
+  if (STORYBOARD?.id === id) return;
+  const seq = ++SB_OPENING;
+  if (EDITOR?.dirty && !confirm('Leave unsaved edits?')) { location.hash = '#/p/' + EDITOR.doc.id; return; }
+  libraryReference?.destroy(); libraryReference = null;
+  EDITOR?.destroy(); EDITOR = null; AG?.session?.close(); AG = null; CHAT = []; CUR = null;
+  STORYBOARD?.destroy(); STORYBOARD = null;
+  const schema = await import('/app/src/storyboard-schema.js');
+  let project, sb;
+  if (!LIB) await loadLib();
+  const entry = LIB?.projects.find((p) => p.id === id);
+  if (!entry) { toast(`No library entry "${id}"`); location.hash = '#/'; return; }
+  try { project = JSON.parse((await api.read(`projects/${id}/project.json`)).content); }
+  catch (error) { if (seq === SB_OPENING) { toast(error.message); location.hash = '#/'; } return; }
+  let raw = null;
+  if (entry.hasStoryboard) { try { raw = (await api.read(`projects/${id}/${schema.FILE}`)).content; } catch (error) { toast(error.message + ' · showing a baseline instead'); } }
+  try { sb = raw === null ? null : schema.validateStoryboard(JSON.parse(raw)); } catch (error) { toast(error.message + ' · showing a baseline instead'); }
+  if (!sb) {
+    sb = schema.fromProject({ ...project, id, duration_s: project.duration_s ?? entry?.duration_s }, { poster: entry?.poster?.slice(id.length + 1) || project.media?.poster || null });
+  }
+  if (seq !== SB_OPENING) return;
+  const urls = new Map();
+  await Promise.all([...new Set(sb.beats.flatMap((b) => b.frames.map((f) => f.file)).filter(Boolean))].map(async (f) => urls.set(f, await host.prepareMedia(id, f))));
+  if (seq !== SB_OPENING) return;
+  const view = await import('/app/src/storyboard-view.js');
+  $('#view').replaceChildren(Object.assign(document.createElement('div'), { id: 'storyboard-root' }));
+  const recreate = async () => {
+    try { toast(await (await import('/app/src/recreate.js')).studyInStudio(sb, { project, projectId: id, host, schema })); }
+    catch (error) { toast(error.message); }
+  };
+  const mounted = view.mountStoryboard($('#storyboard-root'), { sb, projectId: id, frameURL: (f) => urls.get(f) || '', onRecreate: recreate });
+  STORYBOARD = { id, destroy: () => mounted.destroy() };
+  window.ffsStoryboard = mounted;
+  crumbs(id, sb.title, 'storyboard');
 }
 function renderProject(){renderAssistant($('#assistant-slot'));}
 function renderAssistant(slot){if(!slot)return;
@@ -206,7 +256,7 @@ async function sendPrompt() {
   catch (e) { push({ kind: 'note', text: `error: ${e.message}` }); }
   BUSY = false;
 }
-addEventListener('ffs-library-updated',async()=>{await loadLib();if(!location.hash.startsWith('#/p/'))showLibrary();});
+addEventListener('ffs-library-updated',async()=>{await loadLib();if(!/^#\/(p|storyboard)\//.test(location.hash))showLibrary();});
 boot().then(async () => {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/share-worker.js').catch(()=>{});
   if (new URLSearchParams(location.search).has('shared')) {

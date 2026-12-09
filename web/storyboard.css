@@ -1,0 +1,52 @@
+/* Director's Cut Storyboard Mode. Uses the app theme variables only, so every theme applies. */
+.sb{max-width:1280px;margin:0 auto}
+.sb-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px 24px;flex-wrap:wrap;margin-bottom:16px}
+.sb-head h1{margin:2px 0 0;font:600 26px "Instrument Sans";letter-spacing:-.01em}
+.sb-thesis{margin:6px 0 0;max-width:64ch;color:var(--mute);font-size:13px}
+.sb-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sb-seg-toggle{display:inline-flex;gap:0}.sb-seg-toggle .pill:first-child{border-radius:999px 0 0 999px}.sb-seg-toggle .pill:last-child{border-radius:0 999px 999px 0;margin-left:-1px}
+a.pill{text-decoration:none}
+.sb-script{display:flex;gap:2px;height:44px;border-radius:10px;overflow:hidden;outline:1px solid var(--line)}
+.sb-seg{min-width:0;position:relative;display:grid;place-items:center;font:600 11px "Plex Mono",monospace;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6);opacity:.78;transition:opacity .15s,transform .15s}
+.sb-seg:hover{opacity:1}.sb-seg.on{opacity:1;box-shadow:inset 0 -4px 0 var(--ink)}
+.sb-seg:focus-visible,.sb-cell:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+.sb-hint{margin:6px 0 16px}
+.sb-stagewrap{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr);gap:20px;align-items:start}
+.sb-stagewrap[hidden],.sb-boardwrap[hidden]{display:none}
+.sb-stage{margin:0}
+.sb-viewport{position:relative;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden;outline:1px solid var(--line);box-shadow:0 0 60px -30px var(--sb-glow,transparent)}
+.sb-viewport img{width:100%;height:100%;object-fit:cover;display:block}
+.sb-noframe{position:absolute;inset:0;display:grid;place-items:center;color:var(--faint);font:11px "Plex Mono",monospace}
+.sb-badge{position:absolute;font:600 11px "Plex Mono",monospace;background:rgba(0,0,0,.68);color:#fff;padding:3px 8px;border-radius:5px;max-width:calc(100% - 20px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sb-tc{left:10px;top:10px}.sb-beatn{right:10px;top:10px}.sb-lens{left:10px;bottom:10px}
+.sb-stage figcaption{margin-top:12px}.sb-stage figcaption p{margin:10px 0 0;color:var(--mute);font-size:13px}.sb-stage figcaption p b{color:var(--ink)}
+.sb-switch{display:flex;gap:6px;flex-wrap:wrap}
+.sb-inspector{border:1px solid var(--line);border-radius:12px;background:var(--bg2);overflow:hidden;min-width:0}
+.sb-tabs{display:flex;border-bottom:1px solid var(--line)}
+.sb-tab{flex:1;min-width:0;padding:11px 8px;font:11px "Plex Mono",monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);border-bottom:2px solid transparent}
+.sb-tab:hover{color:var(--ink)}.sb-tab.active{color:var(--acc);border-bottom-color:var(--acc)}
+.sb-panel{padding:14px 16px;min-height:180px}
+.sb-line{display:grid;grid-template-columns:72px 1fr;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}.sb-line:last-child{border:0}
+.sb-who{font:600 10.5px "Plex Mono",monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--acc)}
+.sb-note{padding:8px 0;border-bottom:1px solid var(--line)}.sb-note:last-child{border:0}.sb-note p{margin:4px 0 0;font-size:13px}
+.sb-meter{display:grid;grid-template-columns:96px 1fr minmax(0,auto);gap:10px;align-items:center;padding:8px 0;font:11px "Plex Mono",monospace;color:var(--mute)}
+.sb-track{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.sb-fill{height:100%;border-radius:4px;background:var(--acc)}
+.sb-fill.sb-foley{background:var(--warn)}.sb-fill.sb-energy{background:var(--bad)}.sb-val{color:var(--ink);text-align:right}
+.sb-empty{color:var(--faint);font-size:13px;margin:0}
+.sb-chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.sb-board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.sb-cell{position:relative;display:flex;flex-direction:column;text-align:left;background:var(--bg2);border-radius:10px;outline:1px solid var(--line);overflow:hidden;transition:opacity .15s,outline-color .15s}
+.sb-cell:hover,.sb-cell.on{outline-color:var(--acc)}.sb-cell.dim{opacity:.22}
+.sb-cellimg{aspect-ratio:16/9;background:#000;display:block;position:relative}.sb-cellimg img{width:100%;height:100%;object-fit:cover;display:block}
+.sb-cellmeta{display:flex;flex-direction:column;gap:2px;padding:9px 12px}.sb-cellmeta b{font-size:13px}.sb-cellmeta i{font:normal 10.5px "Plex Mono",monospace;color:var(--faint)}
+.sb-cellbar{height:4px;display:block}
+.card-actions{display:flex;gap:8px;margin-top:10px}
+.sb-card-pill{position:relative;z-index:1;min-height:28px;padding:4px 11px;font-size:10.5px}
+.sb-ws-toggle{display:inline-flex;gap:0;margin-left:8px}
+@media(max-width:860px){.sb-stagewrap{grid-template-columns:1fr}}
+@media(max-width:560px){
+  #crumbs > span[title]{display:none} /* keep the Workspace/Storyboard switch reachable on a phone */
+  .sb-board{grid-template-columns:1fr 1fr;gap:8px}.sb-cellmeta{padding:6px 8px}.sb-cellmeta i{display:none}
+  .sb-head h1{font-size:22px}.sb-seg{font-size:10px}.sb-meter{grid-template-columns:78px 1fr minmax(0,auto)}
+  .sb .pill,.sb-tab{min-height:40px}.sb-tab{font-size:10px;letter-spacing:0}
+}

@@ -22,3 +22,27 @@ export function recreateReference(analysis, { id, source = 'Local file', file = 
 export function unanalysedReference(info, options) {
   return recreateReference({schema:'fframestudio.reference/1',media:info,contentHash:options.contentHash,settings:null,limitations:['Not analyzed: one editable source clip. Connect the bridge for detected shots.'],shots:[{startFrame:0,endFrame:info.frames,palette:[],confidence:null}]},options);
 }
+// Director's Cut hand-off: locked beat timings + colour script + shot table.
+// Always downloads SHOTS.md for @director. When the project has playable source media, also
+// creates an editable approximation (same path as Reference desk) and opens it.
+const NTSC = [[23.976, 24000, 1001], [29.97, 30000, 1001], [59.94, 60000, 1001]];
+const MAX_MEDIA = 200e6;
+export async function studyInStudio(sb, { project, projectId, host, schema }) {
+  const md = new Blob([schema.toShotsMd(sb)], { type: 'text/markdown' }), a = document.createElement('a');
+  a.href = URL.createObjectURL(md); a.download = 'SHOTS.md'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  const file = project.renders?.[0]?.file || project.media?.proxy || project.preview?.proxy;
+  if (!file) return 'Exported SHOTS.md · this library entry has no source media to recreate from.';
+  const response = await host.request(host.mediaURL(projectId, file));
+  const blob = response.ok ? await response.blob() : null;
+  if (!blob) return 'Exported SHOTS.md · source media is not readable from here.';
+  if (blob.size > MAX_MEDIA) return 'Exported SHOTS.md · source media is over 200 MB, so no editable copy was made.';
+  const fps = sb.fps || 30, ntsc = NTSC.find(([f]) => Math.abs(f - fps) < 0.01);
+  const analysis = schema.toAnalysis(sb, { fps, width: sb.resolution?.[0], height: sb.resolution?.[1] });
+  if (ntsc) analysis.media.fps = { num: ntsc[1], den: ntsc[2] };
+  const id = 'recreated-' + crypto.randomUUID();
+  const doc = recreateReference(analysis, { id, source: 'Storyboard · ' + sb.title, title: sb.title + ' (study)' });
+  await host.createProject(doc, [{ path: 'source.mp4', blob }]);
+  dispatchEvent(new Event('ffs-library-updated'));
+  location.hash = '#/p/' + id;
+  return 'Saved editable approximation from the storyboard · SHOTS.md exported';
+}

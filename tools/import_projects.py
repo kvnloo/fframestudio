@@ -194,7 +194,7 @@ def import_one(s):
         P.update(canvas={"width": 3840, "height": 2160, "fps": 60}, duration_s=round(t, 3), media={"poster": P["shots"][0].get("thumb") if P["shots"] else None})
         P["edit_in"] = {"app": "fframestudio", "local": str(base)}
     (pdir / "project.json").write_text(json.dumps(P, indent=1))
-    return {"id": s["id"], "title": s["title"], "kind": k, "tags": P["tags"], "duration_s": P.get("duration_s"), "shots": len(P["shots"]), "renders": len(P["renders"]),
+    return {"id": s["id"], "title": s["title"], "kind": k, "tags": P["tags"], "duration_s": P.get("duration_s"), "shots": len(P["shots"]), "renders": len(P["renders"]), "hasStoryboard": (pdir / "storyboard.json").exists(),
             "poster": f"{s['id']}/{P['media']['poster']}" if P.get("media", {}).get("poster") else None, "updated": now}
 
 lib_file = LIB / "library.json"

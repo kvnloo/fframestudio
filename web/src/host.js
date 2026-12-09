@@ -141,7 +141,7 @@ export async function createProject(doc, files = []) {
   if ((await read('projects/'+doc.id+'/project.json')).content !== body) throw Error('Reference project readback failed');
   const response=await request('/fs?path=projects%2Flibrary.json');const lib=response.ok?await response.json():{content:''};
   const data=lib.content?JSON.parse(lib.content):{projects:[]};
-  data.projects.push({id:doc.id,title:doc.title,kind:'reference approximation',shots:doc.videos[0].clips.length,renders:1,duration_s:doc.videos[0].clips.reduce((n,c)=>n+c.duration,0)*doc.fps.den/doc.fps.num,tags:['reference','approximation']});
+  data.projects.push({id:doc.id,title:doc.title,kind:'reference approximation',shots:doc.videos[0].clips.length,renders:1,duration_s:doc.videos[0].clips.reduce((n,c)=>n+c.duration,0)*doc.fps.den/doc.fps.num,tags:['reference','approximation'],...(files.some(f=>f.path==='storyboard.json')?{hasStoryboard:true}:{})});
   const hash=await (await import('./doc/journal.js')).fileHash(lib.content);
   const libraryBody=JSON.stringify(data,null,2);await write('projects/library.json',libraryBody,'application/json',hash);
   if((await request('/fs?path=projects%2Flibrary.json').then(r=>r.json())).content!==libraryBody)throw Error('Library readback failed');

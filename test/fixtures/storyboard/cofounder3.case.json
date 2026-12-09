@@ -1,0 +1,144 @@
+{
+  "schema": "fframestudio.storyboard-case-study/1",
+  "id": "cofounder3-launch-film",
+  "title": "Cofounder 3 — Launch Film",
+  "author": "@ndrewpignanelli",
+  "sourceUrl": "https://x.com/ndrewpignanelli/status/2129976763845333222",
+  "durationSec": 175.3,
+  "fps": 23.976,
+  "resolution": [1920, 1080],
+  "tags": ["solarpunk", "slice-of-life", "anime", "launch-film", "hardware-proof", "ma-pacing"],
+  "directorThesis": "Sell time sovereignty instead of productivity. Prove autonomous AI scale through a tangible physical hardware object in a warm human neighborhood, keep AI dialogue to brief whispers, and bookend with emotional motifs.",
+  "ratios": {
+    "totalBeats": 8,
+    "humanWarmthBeats": 5,
+    "hardwareProofBeats": 4,
+    "aiWhisperBeats": 5,
+    "maAndMotifBeats": 4,
+    "openingNoPitchSeconds": 20
+  },
+  "colorScript": [
+    { "beat": 1, "from": "#4fa4e8", "to": "#6fd0a7", "mood": "Morning Cyan & Park Meadow" },
+    { "beat": 2, "from": "#63b57f", "to": "#98cf78", "mood": "Dappled Komorebi Shade" },
+    { "beat": 3, "from": "#74c27c", "to": "#d9b85c", "mood": "Sunlit Living Avenue" },
+    { "beat": 4, "from": "#e5989b", "to": "#8fd18e", "mood": "Pastel Florist Warmth" },
+    { "beat": 5, "from": "#569cd6", "to": "#d99b52", "mood": "Noon Sky to Craft Amber" },
+    { "beat": 6, "from": "#c98a4b", "to": "#6f8f72", "mood": "Neighborhood Market & Shop" },
+    { "beat": 7, "from": "#e89a42", "to": "#d46b3e", "mood": "Honeyed Golden Hour" },
+    { "beat": 8, "from": "#e06d53", "to": "#7a5ea8", "mood": "Sunset Coral & Twilight Violet" }
+  ],
+  "beats": [
+    {
+      "id": 1,
+      "startSec": 0,
+      "endSec": 20,
+      "title": "Solarpunk Morning & Park Ma",
+      "lens": "Wide Est. · 28mm · Slow Drift",
+      "tags": ["human", "motif"],
+      "frames": [
+        { "tcSec": 2, "file": "storyboard_frames/b1_a.jpg", "label": "World Open", "caption": "Rooftop hydroponics & gentle robotic arms over clean canal" },
+        { "tcSec": 17, "file": "storyboard_frames/b1_b.jpg", "label": "Park Ma", "caption": "Young founder lounging in sunlit park reading a real book" }
+      ],
+      "dynamics": { "score": 25, "foley": 85, "energy": 20 },
+      "lesson": "Hold 20s of pure living world + water/bird foley before any product mention; plant closing ladybug motif at 0:07."
+    },
+    {
+      "id": 2,
+      "startSec": 20,
+      "endSec": 32,
+      "title": "The Casual Check-In & Prototype Launch",
+      "lens": "Intimate CU · 50mm · Dappled Light",
+      "tags": ["ai", "hardware"],
+      "frames": [
+        { "tcSec": 23, "file": "storyboard_frames/b2_a.jpg", "label": "Check-In", "caption": "Soft close-up in tree-dappled shade" },
+        { "tcSec": 28, "file": "storyboard_frames/b2_b.jpg", "label": "Prototype", "caption": "Glowing hoverboard prototype hovers off pavement" }
+      ],
+      "dynamics": { "score": 35, "foley": 55, "energy": 45 },
+      "lesson": "Communicate massive leverage in two casual lines ('And the other companies?' / 'All fine. I'd tell you.') then anchor immediately to physical hardware."
+    },
+    {
+      "id": 3,
+      "startSec": 32,
+      "endSec": 55,
+      "title": "Gliding Through the Living City",
+      "lens": "Tracking · 35mm · Parallax Glide",
+      "tags": ["human", "hardware", "ai", "motif"],
+      "frames": [
+        { "tcSec": 33, "file": "storyboard_frames/b3_a.jpg", "label": "Café Window", "caption": "Orange cat naps beside coffee & croissant as he glides past" },
+        { "tcSec": 38, "file": "storyboard_frames/b3_b.jpg", "label": "Living Street", "caption": "Friendly robot helps an elder cross leafy sunlit avenue" }
+      ],
+      "dynamics": { "score": 52, "foley": 70, "energy": 72 },
+      "lesson": "Give the protagonist warm humility ('But I like this one'); layer cozy background details (sleeping cat, puddle clouds, helper robot)."
+    },
+    {
+      "id": 4,
+      "startSec": 55,
+      "endSec": 72,
+      "title": "Human Errand #1 — Buying Flowers for Grandma",
+      "lens": "Eye-Level 2-Shot · 50mm · Soft Sun",
+      "tags": ["human"],
+      "frames": [
+        { "tcSec": 53, "file": "storyboard_frames/b4_a.jpg", "label": "Florist", "caption": "Warm eye-level exchange at sidewalk flower stall" },
+        { "tcSec": 58, "file": "storyboard_frames/b4_b.jpg", "label": "Bouquet", "caption": "Sweet awkward exchange handing over pastel bouquet" }
+      ],
+      "dynamics": { "score": 38, "foley": 60, "energy": 30 },
+      "lesson": "17 full seconds with zero tech mention + charming human awkwardness disarms ad skepticism completely."
+    },
+    {
+      "id": 5,
+      "startSec": 72,
+      "endSec": 100,
+      "title": "Real-World Scale & Autonomous Recovery",
+      "lens": "Low Wide + Industrial Cutaway",
+      "tags": ["hardware", "ai"],
+      "frames": [
+        { "tcSec": 73, "file": "storyboard_frames/b5_a.jpg", "label": "Billboard", "caption": "Sunlit corner billboard: IT'S LIKE A BOARD that hovers!" },
+        { "tcSec": 78, "file": "storyboard_frames/b5_b.jpg", "label": "Warehouse", "caption": "Stacked HOVERBOARD cartons & autonomous truck rolling out" }
+      ],
+      "dynamics": { "score": 66, "foley": 65, "energy": 78 },
+      "lesson": "Prove competence via real snag + autonomous recovery (missed supplier -> backup shipping) shown through physical boxes and billboards."
+    },
+    {
+      "id": 6,
+      "startSec": 100,
+      "endSec": 118,
+      "title": "Market Errand & Spontaneous Partnership",
+      "lens": "Insert Detail + Shop Window POV",
+      "tags": ["human", "hardware", "ai"],
+      "frames": [
+        { "tcSec": 88, "file": "storyboard_frames/b6_a.jpg", "label": "Easter Egg", "caption": "Cozy Italian market shelf featuring Pignanelli spaghetti" },
+        { "tcSec": 93, "file": "storyboard_frames/b6_b.jpg", "label": "Bike Shop", "caption": "Local mechanic working alongside a precision robotic arm" }
+      ],
+      "dynamics": { "score": 58, "foley": 50, "energy": 55 },
+      "lesson": "Show healthy human+AI synergy: human sparks a serendipitous local partnership while walking; AI trains & handles execution."
+    },
+    {
+      "id": 7,
+      "startSec": 118,
+      "endSec": 145,
+      "title": "Golden Hour, Wine Shop & Signing Off",
+      "lens": "Backlit Golden Hour · Warm Rim",
+      "tags": ["human", "ai", "motif"],
+      "frames": [
+        { "tcSec": 108, "file": "storyboard_frames/b7_a.jpg", "label": "Golden Bridge", "caption": "Warm sunset over Brooklyn Bridge & solar-roofed brick building" },
+        { "tcSec": 123, "file": "storyboard_frames/b7_b.jpg", "label": "Shopkeeper", "caption": "Older wine shopkeeper smiling in golden light" }
+      ],
+      "dynamics": { "score": 74, "foley": 45, "energy": 50 },
+      "lesson": "Voice the audience's unspoken question through an elder ('Where do you find the time?') and show clean daily closure ('Signing off')."
+    },
+    {
+      "id": 8,
+      "startSec": 145,
+      "endSec": 175,
+      "title": "Sunset Rooftop Dinner & Title Card",
+      "lens": "Warm Sunset Wide + Macro Motif",
+      "tags": ["human", "motif"],
+      "frames": [
+        { "tcSec": 153, "file": "storyboard_frames/b8_a.jpg", "label": "Dinner Payoff", "caption": "Rooftop sunset dinner with grandma & chef robot" },
+        { "tcSec": 170, "file": "storyboard_frames/b8_b.jpg", "label": "Title Card", "caption": "Coral-violet skyline with blimps & clean serif Cofounder mark" }
+      ],
+      "dynamics": { "score": 90, "foley": 65, "energy": 25 },
+      "lesson": "Pay off the emotional arc with humor ('When do I get to meet her?'), bookend the ladybug motif (0:07 -> 2:43), and hold cleanly on the wordmark."
+    }
+  ]
+}
