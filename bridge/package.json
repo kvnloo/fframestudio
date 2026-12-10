@@ -6,5 +6,5 @@
   "bin": { "fframestudio-bridge": "./bridge.mjs" },
   "license": "Apache-2.0",
   "engines": { "node": ">=20" },
-  "dependencies": { "ws": "^8.18.3" }
+  "dependencies": { "ws": "^8.23.0" }
 }
